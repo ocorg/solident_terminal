@@ -120,11 +120,14 @@ CREATE TABLE IF NOT EXISTS eligibility (
   name_norm TEXT NOT NULL,
   name_key TEXT NOT NULL,
   cin TEXT,
-  page_ref TEXT NOT NULL DEFAULT '',   -- "p. 3, l. 41" on the paper list
+  page INTEGER,                        -- page and line on the paper list, to tick it off
+  line INTEGER,
+  client_key TEXT UNIQUE,              -- one-time key from the typing phone: a retry never adds the row twice
   basket_given INTEGER NOT NULL DEFAULT 0,
   given_at TEXT,
   given_by TEXT,
   given_reason TEXT,                   -- set when the route was incomplete, or 'panier seul'
+  given_key TEXT,                      -- one-time key of the "Bon remis" tap: a retry after a Wi-Fi cut is not an error
   patient_id INTEGER REFERENCES patient(id) ON DELETE SET NULL,
   entered_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -148,6 +151,13 @@ function open(): DatabaseSync {
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS patient_client_key ON patient(client_key)')
   }
   if (!cols.includes('registered_by')) db.exec("ALTER TABLE patient ADD COLUMN registered_by TEXT NOT NULL DEFAULT ''")
+  const ecols = (db.prepare('PRAGMA table_info(eligibility)').all() as { name: string }[]).map((c) => c.name)
+  if (!ecols.includes('page')) db.exec('ALTER TABLE eligibility ADD COLUMN page INTEGER; ALTER TABLE eligibility ADD COLUMN line INTEGER')
+  if (!ecols.includes('given_key')) db.exec('ALTER TABLE eligibility ADD COLUMN given_key TEXT')
+  if (!ecols.includes('client_key')) {
+    db.exec('ALTER TABLE eligibility ADD COLUMN client_key TEXT')
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS eligibility_client_key ON eligibility(client_key)')
+  }
   db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')")
   // day_id changes at every wipe: phones compare it and erase their saved drafts when it changes.
   const row = db.prepare("SELECT value FROM meta WHERE key = 'day_id'").get() as { value: string } | undefined

@@ -36,5 +36,13 @@ export async function GET(req: NextRequest) {
       { headers: { 'Cache-Control': 'no-store' } },
     )
   }
+  if (kind === 'liste') {
+    // Eligibility list: totals + lines typed per page (to tick off the paper list).
+    const totals = get<{ total: number; given: number; seul: number }>(
+      'SELECT COUNT(*) total, COALESCE(SUM(basket_given), 0) given, COALESCE(SUM(CASE WHEN basket_given = 1 AND patient_id IS NULL THEN 1 ELSE 0 END), 0) seul FROM eligibility',
+    )!
+    const pages = all<{ page: number | null; count: number; maxLine: number | null }>('SELECT page, COUNT(*) count, MAX(line) maxLine FROM eligibility GROUP BY page ORDER BY page')
+    return NextResponse.json({ rev: current, ...totals, pages }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   return NextResponse.json({ error: 'kind' }, { status: 400 })
 }

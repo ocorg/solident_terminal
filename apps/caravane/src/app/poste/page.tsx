@@ -5,8 +5,10 @@ import { requireSession, STATION_LABEL } from '@/lib/auth'
 import { getCaravan, listReadings, listSpecialties } from '@/lib/db'
 import { ConnectionBanner } from '@/components/connection'
 import { changeStation } from '../actions'
+import { Eligibilite } from './eligibilite'
 import { Inscription } from './inscription'
 import { Orientation } from './orientation'
+import { Sortie } from './sortie'
 import { Specialite } from './specialite'
 import { ZoneA } from './zone-a'
 
@@ -36,6 +38,8 @@ export default async function PostePage() {
     )
   else if (s.station === 'specialite' && specialty) screen = <Specialite key={specialty.id} spec={{ id: specialty.id, name: specialty.name, room: specialty.room, formType: specialty.form_type }} />
   else if (s.station === 'orientation') screen = <Orientation />
+  else if (s.station === 'sortie') screen = <Sortie />
+  else if (s.station === 'eligibilite') screen = <Eligibilite />
   else
     screen = (
       <div className="card p-6 text-center">
