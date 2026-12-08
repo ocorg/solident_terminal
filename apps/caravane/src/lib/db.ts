@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS patient (
   cin TEXT,
   status TEXT NOT NULL DEFAULT 'attente_a' CHECK (status IN ('attente_a','zone_a','zone_b','termine','parti')),
   claimed_by TEXT,                     -- session token of the Zone A phone that called the patient
+  client_key TEXT UNIQUE,              -- one-time key from the registering phone: a retried request never creates a 2nd number
+  registered_by TEXT NOT NULL DEFAULT '',
   left_reason TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -139,6 +141,14 @@ function open(): DatabaseSync {
   const db = new DatabaseSync(DB_FILE)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
   db.exec(SCHEMA)
+  // Columns added after phase 1 (databases created before keep working).
+  const cols = (db.prepare('PRAGMA table_info(patient)').all() as { name: string }[]).map((c) => c.name)
+  if (!cols.includes('client_key')) {
+    db.exec('ALTER TABLE patient ADD COLUMN client_key TEXT')
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS patient_client_key ON patient(client_key)')
+  }
+  if (!cols.includes('registered_by')) db.exec("ALTER TABLE patient ADD COLUMN registered_by TEXT NOT NULL DEFAULT ''")
+  db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')")
   // day_id changes at every wipe: phones compare it and erase their saved drafts when it changes.
   const row = db.prepare("SELECT value FROM meta WHERE key = 'day_id'").get() as { value: string } | undefined
   if (!row) db.prepare("INSERT INTO meta (key, value) VALUES ('day_id', ?)").run(randomBytes(8).toString('hex'))
@@ -150,12 +160,16 @@ export function db(): DatabaseSync {
   return g.caravaneDb
 }
 
-/** Runs fn inside one write transaction (BEGIN IMMEDIATE: other writers wait). */
+/**
+ * Runs fn inside one write transaction (BEGIN IMMEDIATE: other writers wait) and bumps the
+ * change counter, so polling phones know they must reload their queue.
+ */
 export function tx<T>(fn: (d: DatabaseSync) => T): T {
   const d = db()
   d.exec('BEGIN IMMEDIATE')
   try {
     const out = fn(d)
+    d.exec("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev'")
     d.exec('COMMIT')
     return out
   } catch (e) {
@@ -163,6 +177,13 @@ export function tx<T>(fn: (d: DatabaseSync) => T): T {
     throw e
   }
 }
+
+/** Change counter (bumped by every tx): phones reload data only when it moved. */
+export function rev(): number {
+  return Number((db().prepare("SELECT value FROM meta WHERE key = 'rev'").get() as { value: string }).value)
+}
+
+export const nowIso = () => new Date().toISOString()
 
 export function dayId(): string {
   return (db().prepare("SELECT value FROM meta WHERE key = 'day_id'").get() as { value: string }).value

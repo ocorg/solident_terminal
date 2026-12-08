@@ -31,7 +31,7 @@ Both artifacts are private until the owner shares them from their Share menu.
 
 | Date | Decision |
 | --- | --- |
-| 8 Dec | **Caravane day app** started (`apps/caravane`, offline laptop + router + phones, see CLAUDE.md). P0 review and P1 (setup, PINs, stations, Préparation, portable folder) done |
+| 8 Dec | **Caravane day app** started (`apps/caravane`, offline laptop + router + phones, see CLAUDE.md). P0 review and P1 (setup, PINs, stations, Préparation, portable folder) done. P2 (Inscription, Zone A, specialty rooms, Orientation) done and tested with simulated phones; waiting for the owner's test |
 | 10 Nov | **Project woken up** at the owner's request: `HIBERNATE` removed from Vercel Production and redeployed. `HIBERNATE_KEY` / `HIBERNATE_NOTIFY_EMAIL` kept (unused) so it can sleep again in one step. Re-enable the cron-job.org digest job if it was paused |
 | 30 Oct | **Project put in hibernation** by the owner (no answer from the association about its future; protects his Vercel quota). Every link shows the "Projet en veille" page with a "Ping le projet" button that e-mails him. Data kept; owner has a private link. How to wake it: `CLAUDE.md` → Hibernation mode |
 | 27 Oct | **Design system + full UI pass** (back office + site): one button hierarchy (one main action, quiet cancel, destructive apart and confirmed), forms in side panels, key numbers first with colour only where action is needed, no emoji/pills, icons, category colours in the inventory, empty states with a next step. Tab titles use " \| ". Uploaded images ≤ 100 KB. Rules in `CLAUDE.md` → Design system |

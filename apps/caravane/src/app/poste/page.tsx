@@ -2,20 +2,50 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireSession, STATION_LABEL } from '@/lib/auth'
-import { db, getCaravan } from '@/lib/db'
+import { getCaravan, listReadings, listSpecialties } from '@/lib/db'
 import { ConnectionBanner } from '@/components/connection'
 import { changeStation } from '../actions'
+import { Inscription } from './inscription'
+import { Orientation } from './orientation'
+import { Specialite } from './specialite'
+import { ZoneA } from './zone-a'
 
 export const metadata: Metadata = { title: 'Poste' }
 export const dynamic = 'force-dynamic'
 
-/** The phone's station screen. Phase 1: header + placeholder (the station screens come in phase 2). */
+/** The phone's station screen: header + the screen of the chosen station. */
 export default async function PostePage() {
   const s = await requireSession()
   if (!s.station) redirect('/station')
   if (s.station === 'preparation') redirect('/preparation')
   const caravan = getCaravan()!
-  const specialty = s.specialty_id ? (db().prepare('SELECT name, room FROM specialty WHERE id = ?').get(s.specialty_id) as { name: string; room: string } | undefined) : undefined
+  const specialties = listSpecialties().filter((x) => x.active)
+  const specialty = s.specialty_id ? specialties.find((x) => x.id === s.specialty_id) : undefined
+  if (s.station === 'specialite' && !specialty) redirect('/station')
+
+  let screen: React.ReactNode
+  if (s.station === 'inscription') screen = <Inscription />
+  else if (s.station === 'zone_a')
+    screen = (
+      <ZoneA
+        readings={listReadings()
+          .filter((r) => r.active)
+          .map((r) => ({ id: r.id, label: r.label, unit: r.unit, kind: r.kind }))}
+        specialties={specialties.map((x) => ({ id: x.id, name: x.name, room: x.room, alwaysLast: !!x.always_last }))}
+      />
+    )
+  else if (s.station === 'specialite' && specialty) screen = <Specialite key={specialty.id} spec={{ id: specialty.id, name: specialty.name, room: specialty.room, formType: specialty.form_type }} />
+  else if (s.station === 'orientation') screen = <Orientation />
+  else
+    screen = (
+      <div className="card p-6 text-center">
+        <p className="font-heading text-xl font-bold">Poste prêt</p>
+        <p className="mt-1 text-ink-600">L’écran « {STATION_LABEL[s.station]} » arrive dans une prochaine étape. Pour l’instant, vous pouvez tester la connexion.</p>
+        <Link href="/test" className="btn btn-primary mt-4">
+          Tester la connexion
+        </Link>
+      </div>
+    )
 
   return (
     <>
@@ -33,15 +63,7 @@ export default async function PostePage() {
           </button>
         </form>
       </header>
-      <main className="mx-auto max-w-lg p-5">
-        <div className="card p-6 text-center">
-          <p className="font-heading text-xl font-bold">Poste prêt</p>
-          <p className="mt-1 text-ink-600">L’écran « {STATION_LABEL[s.station]} » arrive dans la phase 2. Pour l’instant, vous pouvez tester la connexion.</p>
-          <Link href="/test" className="btn btn-primary mt-4">
-            Tester la connexion
-          </Link>
-        </div>
-      </main>
+      <main className="mx-auto max-w-lg p-5">{screen}</main>
     </>
   )
 }
