@@ -1,0 +1,106 @@
+import 'server-only'
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { cookies, headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { db, getCaravan } from './db'
+
+// Access: Wi-Fi password, then the day PIN (any station) or the coordinator PIN (settings,
+// coordination, export, wipe). The phone gets a random session token in an httpOnly cookie.
+
+const COOKIE = 'caravane_session'
+
+export function hashPin(pin: string) {
+  const salt = randomBytes(16).toString('hex')
+  return `${salt}:${scryptSync(pin, salt, 32).toString('hex')}`
+}
+export function checkPin(pin: string, stored: string) {
+  const [salt, hash] = stored.split(':')
+  if (!salt || !hash) return false
+  const a = Buffer.from(hash, 'hex')
+  const b = scryptSync(pin, salt, 32)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+// ───────── PIN guessing guard (single server process: memory is enough) ─────────
+// 8 wrong PINs in a minute (all phones together) → every PIN attempt refused for 60 s.
+const attempts: number[] = []
+let lockedUntil = 0
+export function pinLocked() {
+  return Date.now() < lockedUntil
+}
+export function recordWrongPin() {
+  const now = Date.now()
+  attempts.push(now)
+  while (attempts.length && now - attempts[0]! > 60_000) attempts.shift()
+  if (attempts.length >= 8) {
+    lockedUntil = now + 60_000
+    attempts.length = 0
+  }
+}
+
+// ───────── sessions ─────────
+export type Station = 'inscription' | 'zone_a' | 'specialite' | 'orientation' | 'sortie' | 'eligibilite' | 'coordination' | 'preparation'
+export type Session = { token: string; coord: boolean; station: Station | null; specialty_id: number | null; label: string }
+
+export const STATION_LABEL: Record<Station, string> = {
+  inscription: 'Inscription',
+  zone_a: 'Zone A',
+  specialite: 'Spécialité',
+  orientation: 'Orientation',
+  sortie: 'Sortie',
+  eligibilite: 'Saisie liste d’éligibilité',
+  coordination: 'Coordination',
+  preparation: 'Préparation',
+}
+/** Stations that need the coordinator PIN. */
+export const COORD_STATIONS: Station[] = ['coordination', 'preparation']
+
+export async function createSession(coord: boolean) {
+  const token = randomBytes(24).toString('hex')
+  db().prepare('INSERT INTO session (token, coord) VALUES (?, ?)').run(token, coord ? 1 : 0)
+  const jar = await cookies()
+  // Plain http on the local network: the cookie cannot be "secure". 24 h is enough for one day.
+  jar.set(COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 })
+  return token
+}
+
+export async function getSession(): Promise<Session | null> {
+  const token = (await cookies()).get(COOKIE)?.value
+  if (!token) return null
+  const row = db().prepare('SELECT token, coord, station, specialty_id, label FROM session WHERE token = ?').get(token) as
+    | { token: string; coord: number; station: Station | null; specialty_id: number | null; label: string }
+    | undefined
+  if (!row) return null
+  db().prepare("UPDATE session SET last_seen = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token = ?").run(token)
+  return { ...row, coord: row.coord === 1 }
+}
+
+export async function endSession() {
+  const jar = await cookies()
+  const token = jar.get(COOKIE)?.value
+  if (token) db().prepare('DELETE FROM session WHERE token = ?').run(token)
+  jar.delete(COOKIE)
+}
+
+/** For pages: a logged-in phone (and a configured caravan), else the PIN screen. */
+export async function requireSession(opts: { coord?: boolean } = {}) {
+  if (!getCaravan()) redirect('/connexion')
+  const s = await getSession()
+  if (!s) redirect('/connexion')
+  if (opts.coord && !s.coord) redirect('/station?refus=coord')
+  return s
+}
+
+/** For server actions: throws instead of redirecting. */
+export async function requireSessionAction(opts: { coord?: boolean } = {}) {
+  const s = await getSession()
+  if (!s) throw new Error('Session expirée : entrez à nouveau le code du jour.')
+  if (opts.coord && !s.coord) throw new Error('Réservé à la coordination (code coordinateur).')
+  return s
+}
+
+/** True when the request comes from the laptop itself (first setup, Accueil screen with the Wi-Fi QR). */
+export async function isLaptop() {
+  const host = ((await headers()).get('host') ?? '').toLowerCase()
+  return /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
+}

@@ -1,0 +1,23 @@
+CARAVANE SOLIDENT - dossier portable
+====================================
+
+Demarrer
+  1. Branchez le chargeur de l'ordinateur et allumez le routeur Wi-Fi de la caravane.
+  2. Connectez l'ordinateur au Wi-Fi (ou au cable) du routeur.
+  3. Double-cliquez sur start-caravane.bat.
+     - La premiere fois, Windows demande une autorisation pour le pare-feu : cliquez Oui.
+     - L'ecran d'accueil s'ouvre dans le navigateur : adresse en grand + QR codes.
+  4. Ne fermez pas la fenetre noire pendant la journee (c'est le serveur).
+
+Arreter
+  Fermez la fenetre noire (ou Ctrl+C dedans).
+
+Conseils
+  - Avant le jour J : dans les parametres du routeur, reservez une adresse fixe pour cet ordinateur
+    (sinon l'adresse peut changer et les QR codes aussi).
+  - Ne fermez pas le couvercle de l'ordinateur (la mise en veille est bloquee, pas la fermeture).
+  - Mettez Windows Update en pause pour la journee.
+  - Ne copiez pas ce dossier dans OneDrive : le dossier "data" contient les donnees des patients
+    pendant la journee. Elles sont effacees a la cloture (ou automatiquement 48 h apres).
+
+Le dossier "data" est cree au premier lancement. Le supprimer = repartir de zero.

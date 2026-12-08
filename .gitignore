@@ -44,3 +44,7 @@ logo-base64.txt
 .env*.local
 # Owner-only hibernation bypass link (never commit)
 ACCES-PRIVE-HIBERNATION.txt
+
+# Caravane app: local day data (patients!) and the portable build are never committed
+apps/caravane/data/
+apps/caravane/dist/

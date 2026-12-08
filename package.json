@@ -11,7 +11,10 @@
     "db:seed": "pnpm --filter @solident/db seed",
     "db:studio": "pnpm --filter @solident/db studio",
     "db:user": "pnpm --filter @solident/db db:user",
-    "db:inventory-demo": "pnpm --filter @solident/db db:inventory-demo"
+    "db:inventory-demo": "pnpm --filter @solident/db db:inventory-demo",
+    "dev:caravane": "pnpm --filter ./apps/caravane dev",
+    "build:caravane": "pnpm --filter ./apps/caravane build",
+    "bundle:caravane": "pnpm --filter ./apps/caravane bundle"
   },
   "pnpm": {
     "overrides": {
