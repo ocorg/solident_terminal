@@ -53,7 +53,7 @@ export function StationPicker({
     const res = await chooseStation({ station, specialtyId: station === 'specialite' ? specialtyId : null, label })
     setBusy(false)
     if (res.status === 'error') return void toast.error(res.message)
-    router.replace(station === 'preparation' ? '/preparation' : '/poste')
+    router.replace(station === 'preparation' ? '/preparation' : station === 'coordination' ? '/coordination' : '/poste')
   }
 
   if (askCoord)

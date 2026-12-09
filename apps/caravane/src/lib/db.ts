@@ -136,7 +136,7 @@ CREATE INDEX IF NOT EXISTS eligibility_cin ON eligibility(cin);
 CREATE INDEX IF NOT EXISTS eligibility_key ON eligibility(name_key);
 `
 
-type G = { caravaneDb?: DatabaseSync }
+type G = { caravaneDb?: DatabaseSync; wipeCheckedAt?: number }
 const g = globalThis as unknown as G
 
 function open(): DatabaseSync {
@@ -167,8 +167,22 @@ function open(): DatabaseSync {
 
 export function db(): DatabaseSync {
   if (!g.caravaneDb) g.caravaneDb = open()
-  return g.caravaneDb
+  // Safety net: 48 h after the caravan day everything is erased, even if nobody did it.
+  // Checked at most every 15 s on use, and every 10 min by instrumentation.ts when idle.
+  const now = Date.now()
+  if (now - (g.wipeCheckedAt ?? 0) > 15_000) {
+    g.wipeCheckedAt = now
+    const c = g.caravaneDb.prepare('SELECT auto_wipe_at FROM caravan WHERE id = 1').get() as { auto_wipe_at: string } | undefined
+    if (c && new Date(c.auto_wipe_at).getTime() <= now) {
+      console.log(`[caravane] Effacement automatique (prévu le ${c.auto_wipe_at}).`)
+      wipeDatabase()
+    }
+  }
+  return g.caravaneDb!
 }
+
+/** The auto-wipe date for a caravan day: the day at 23:59 (laptop time) + 48 h. */
+export const autoWipeAt = (dayDate: string) => new Date(new Date(`${dayDate}T23:59:00`).getTime() + 48 * 3600_000).toISOString()
 
 /**
  * Runs fn inside one write transaction (BEGIN IMMEDIATE: other writers wait) and bumps the

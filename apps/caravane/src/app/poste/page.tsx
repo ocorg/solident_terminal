@@ -20,6 +20,7 @@ export default async function PostePage() {
   const s = await requireSession()
   if (!s.station) redirect('/station')
   if (s.station === 'preparation') redirect('/preparation')
+  if (s.station === 'coordination') redirect('/coordination')
   const caravan = getCaravan()!
   const specialties = listSpecialties().filter((x) => x.active)
   const specialty = s.specialty_id ? specialties.find((x) => x.id === s.specialty_id) : undefined

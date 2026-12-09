@@ -67,20 +67,20 @@ export function useDraft<T>(name: string, initial: T) {
 }
 
 /** Polls a station's queue every 3 s; the server answers "nothing new" (204) most of the time. */
-export function useQueue<T>(query: string) {
+export function useQueue<T>(query: string, endpoint = '/api/file') {
   const [data, setData] = useState<T | null>(null)
   const rev = useRef<string>('')
   const refresh = useCallback(async (force = false) => {
     if (document.visibilityState === 'hidden') return
     try {
-      const res = await fetch(`/api/file?${query}${force || !rev.current ? '' : `&rev=${rev.current}`}`, { cache: 'no-store' })
+      const res = await fetch(`${endpoint}?${query}${force || !rev.current ? '' : `&rev=${rev.current}`}`, { cache: 'no-store' })
       if (res.status === 204) return
       if (!res.ok) return
       const json = (await res.json()) as T & { rev: number }
       rev.current = String(json.rev)
       setData(json)
     } catch {}
-  }, [query])
+  }, [query, endpoint])
   useEffect(() => {
     void refresh(true)
     const id = setInterval(() => void refresh(), 3000)

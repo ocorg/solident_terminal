@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { fail, ok, run } from '@/lib/action'
 import { hashPin, requireSessionAction } from '@/lib/auth'
-import { db, getCaravan, tx } from '@/lib/db'
+import { autoWipeAt, db, getCaravan, tx } from '@/lib/db'
 
 // Préparation (coordinator PIN): caravan info, PINs, Wi-Fi, specialties and Zone A readings.
 
@@ -24,7 +24,8 @@ export async function saveInfo(input: z.input<typeof infoSchema>) {
   return run(async () => {
     await requireSessionAction({ coord: true })
     const d = infoSchema.parse(input)
-    const wipe = new Date(new Date(`${d.dayDate}T23:59:00`).getTime() + 48 * 3600_000).toISOString()
+    const wipe = autoWipeAt(d.dayDate)
+    if (new Date(wipe).getTime() <= Date.now()) return fail('Cette date est passée depuis plus de 2 jours : tout serait effacé tout de suite. Choisissez la date de la caravane.')
     db()
       .prepare('UPDATE caravan SET name = ?, day_date = ?, place = ?, status = ?, wifi_ssid = ?, wifi_password = ?, auto_wipe_at = ? WHERE id = 1')
       .run(d.name, d.dayDate, d.place, d.status, d.wifiSsid, d.wifiPassword, wipe)

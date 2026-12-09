@@ -10,5 +10,5 @@ export default async function Home() {
   const s = await getSession()
   if (!s) redirect((await isLaptop()) ? '/accueil' : '/connexion')
   if (!s.station) redirect('/station')
-  redirect(s.station === 'preparation' ? '/preparation' : '/poste')
+  redirect(s.station === 'preparation' ? '/preparation' : s.station === 'coordination' ? '/coordination' : '/poste')
 }

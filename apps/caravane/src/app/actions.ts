@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { fail, ok, run } from '@/lib/action'
 import { checkPin, COORD_STATIONS, createSession, endSession, getSession, hashPin, isLaptop, pinLocked, recordWrongPin, requireSessionAction, type Station } from '@/lib/auth'
-import { db, getCaravan, tx } from '@/lib/db'
+import { autoWipeAt, db, getCaravan, tx } from '@/lib/db'
 import { DEFAULT_READINGS, DEFAULT_SPECIALTIES } from '@/lib/defaults'
 
 const pin = (min: number) => z.string().trim().regex(/^\d+$/, 'Chiffres uniquement').min(min).max(8)
@@ -24,14 +24,12 @@ const setupSchema = z
   })
   .refine((d) => d.dayPin !== d.coordPin, { message: 'Les deux codes doivent être différents.', path: ['coordPin'] })
 
-/** The day after the caravan + 48 h of margin: everything is wiped automatically (phase 4). */
-const autoWipeAt = (dayDate: string) => new Date(new Date(`${dayDate}T23:59:00`).getTime() + 48 * 3600_000).toISOString()
-
 export async function setupCaravan(input: z.input<typeof setupSchema>) {
   return run(async () => {
     if (!(await isLaptop())) return fail('La création se fait sur l’ordinateur de la caravane.')
     if (getCaravan()) return fail('Une caravane est déjà configurée.')
     const d = setupSchema.parse(input)
+    if (new Date(autoWipeAt(d.dayDate)).getTime() <= Date.now()) return fail('Cette date est passée depuis plus de 2 jours : tout serait effacé tout de suite. Choisissez la date de la caravane.')
     tx((t) => {
       t.prepare(
         'INSERT INTO caravan (id, name, day_date, place, day_pin_hash, coord_pin_hash, wifi_ssid, wifi_password, auto_wipe_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)',
