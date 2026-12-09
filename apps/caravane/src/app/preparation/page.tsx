@@ -49,6 +49,13 @@ export default async function PreparationPage() {
           <h2 className="font-heading text-xl font-bold">Codes</h2>
           <PinForm />
         </section>
+        <section className="space-y-3">
+          <h2 className="font-heading text-xl font-bold">Kit papier (Plan B)</h2>
+          <p className="text-sm text-ink-600">Fiches patient, registre d’inscription, feuilles de salle et liste d’éligibilité à cocher, générés à partir de ces réglages. À imprimer avant la caravane : ils servent aussi de secours si l’ordinateur tombe en panne.</p>
+          <Link href="/imprimer" className="btn btn-primary">
+            Préparer le kit papier
+          </Link>
+        </section>
         <p className="text-center">
           <Link href="/test" className="text-sm font-semibold text-navy-700 underline">
             Tester la connexion de ce téléphone

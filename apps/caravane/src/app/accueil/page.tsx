@@ -65,6 +65,9 @@ export default async function AccueilPage() {
           <Link href="/test" className="btn btn-ghost">
             Test de connexion
           </Link>
+          <Link href="/imprimer" className="btn btn-ghost">
+            Kit papier
+          </Link>
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { requireSession } from '@/lib/auth'
 import { computeStats } from '@/lib/stats'
-import { PrintButton } from './print-button'
+import { PrintButton } from '@/components/print-button'
 
 export const metadata: Metadata = { title: 'Totaux anonymes' }
 export const dynamic = 'force-dynamic'
