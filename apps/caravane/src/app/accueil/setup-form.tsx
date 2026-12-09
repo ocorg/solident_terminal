@@ -9,7 +9,7 @@ import { setupCaravan, setupDemo } from '../actions'
 /** First setup of the day, on the laptop. */
 export function SetupForm() {
   const router = useRouter()
-  const [f, setF] = useState({ name: '', dayDate: '', place: '', dayPin: '', coordPin: '', wifiSsid: '', wifiPassword: '' })
+  const [f, setF] = useState({ dayDate: '', place: '', dayPin: '', coordPin: '', wifiSsid: '', wifiPassword: '' })
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
 
@@ -21,25 +21,25 @@ export function SetupForm() {
     const res = await setupCaravan(f)
     setBusy(false)
     if (res.status === 'error') return void toast.error(res.message)
-    toast.success('Caravane créée')
+    toast.success('Caravane Solident créée')
     router.refresh()
   }
 
   return (
     <>
       <form onSubmit={submit} className="card space-y-5 p-6">
-        <div>
-          <Label htmlFor="s-name">Nom de la caravane</Label>
-          <input id="s-name" className="field" value={f.name} onChange={set('name')} placeholder="Ex. Caravane Al Amal · Fès" required />
-        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="s-date">Date</Label>
-            <input id="s-date" type="date" className="field" value={f.dayDate} onChange={set('dayDate')} required />
+            <Label htmlFor="s-place" hint="Le nom de l’opération est toujours « Caravane Solident ».">
+              Lieu
+            </Label>
+            <input id="s-place" className="field" value={f.place} onChange={set('place')} placeholder="Ex. Douar Oulad Ouchih, Ksar El Kébir" required minLength={2} />
           </div>
           <div>
-            <Label htmlFor="s-place">Lieu</Label>
-            <input id="s-place" className="field" value={f.place} onChange={set('place')} placeholder="Ex. École …, Fès" />
+            <Label htmlFor="s-date" hint="Plusieurs jours : la caravane reste ouverte jusqu’à « Clôturer la journée ».">
+              Premier jour
+            </Label>
+            <input id="s-date" type="date" className="field" value={f.dayDate} onChange={set('dayDate')} required />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -105,7 +105,7 @@ function DemoCard() {
       <p className="font-semibold">Juste pour essayer ?</p>
       <p className="mt-1 text-sm text-ink-600">
         Crée une caravane de démonstration avec 300 patients fictifs à toutes les étapes et une liste d’éligibilité de 400 personnes. Code du jour <b>1234</b>, code coordinateur <b>123456</b>. À
-        effacer ensuite dans Coordination → « Effacer la journée ».
+        effacer ensuite en bas de Coordination → « Effacer les données ».
       </p>
       <Btn
         variant="secondary"

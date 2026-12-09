@@ -2,7 +2,8 @@
 // so the data is erased 48 h after the caravan even if nobody opens the app.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
-  const { db } = await import('./lib/db')
+  const { db, laptopKey } = await import('./lib/db')
+  laptopKey() // created now, so the launcher can read data/ordinateur.key as soon as the server answers
   const check = () => {
     try {
       db()

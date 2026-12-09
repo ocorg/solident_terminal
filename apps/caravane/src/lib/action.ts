@@ -11,7 +11,7 @@ export async function run<T>(body: () => Promise<ActionResult<T>> | ActionResult
     return await body()
   } catch (e) {
     if (e && typeof e === 'object' && 'issues' in e) return fail('Certains champs sont invalides.')
-    if (e instanceof Error && /^(Session expirée|Réservé à la coordination)/.test(e.message)) return fail(e.message)
+    if (e instanceof Error && /^(Session expirée|Réservé à la coordination|Caravane clôturée)/.test(e.message)) return fail(e.message)
     console.error(e)
     return fail(fallback)
   }

@@ -74,15 +74,27 @@ export function liveBoard() {
   const maxWaiting = Math.max(0, ...all_.map((r) => r.waiting))
   for (const r of all_) r.bottleneck = (r.waiting >= 5 && r.waiting === maxWaiting) || (r.oldest ?? 0) >= BOTTLENECK_MIN
 
-  // Called but absent, still in a queue
-  const absents = all<{ number: number; name: string; absences: number; queued_at: string }>(
-    "SELECT p.number, s.name, r.absences, r.queued_at FROM referral r JOIN patient p ON p.id = r.patient_id JOIN specialty s ON s.id = r.specialty_id WHERE r.status = 'en_file' AND r.absences > 0 ORDER BY r.absences DESC, p.number",
-  ).map((a) => ({ number: a.number, where: a.name, absences: a.absences, minutes: since(a.queued_at, now) }))
+  // Called but absent, still in a queue (Zone A or a room)
+  const absents = [
+    ...all<{ number: number; absences: number; created_at: string }>("SELECT number, a_absences AS absences, created_at FROM patient WHERE status = 'attente_a' AND a_absences > 0").map((a) => ({
+      number: a.number,
+      where: 'Zone A',
+      absences: a.absences,
+      minutes: since(a.created_at, now),
+    })),
+    ...all<{ number: number; name: string; absences: number; queued_at: string }>(
+      "SELECT p.number, s.name, r.absences, r.queued_at FROM referral r JOIN patient p ON p.id = r.patient_id JOIN specialty s ON s.id = r.specialty_id WHERE r.status = 'en_file' AND r.absences > 0",
+    ).map((a) => ({ number: a.number, where: a.name, absences: a.absences, minutes: since(a.queued_at, now) })),
+  ].sort((a, b) => b.absences - a.absences || a.number - b.number)
 
   // Waiting too long (same place for more than STUCK_MIN minutes)
   const limit = new Date(now - STUCK_MIN * 60_000).toISOString()
   const stuck = [
-    ...all<{ number: number; t: string }>("SELECT number, created_at t FROM patient WHERE status = 'attente_a' AND created_at < ?", limit).map((x) => ({ number: x.number, where: 'Attente Zone A', t: x.t })),
+    ...all<{ number: number; t: string }>("SELECT number, created_at t FROM patient WHERE status = 'attente_a' AND created_at < ?", limit).map((x) => ({
+      number: x.number,
+      where: 'Attente Zone A',
+      t: x.t,
+    })),
     ...all<{ number: number; name: string; t: string }>(
       "SELECT p.number, s.name, r.queued_at t FROM referral r JOIN patient p ON p.id = r.patient_id JOIN specialty s ON s.id = r.specialty_id WHERE r.status = 'en_file' AND r.queued_at < ?",
       limit,

@@ -1,7 +1,8 @@
 // Printable A4 documents of the paper kit (Plan B, or fallback if the laptop fails).
 // Everything comes from the caravan's settings: readings, specialties and rooms, the eligibility list.
+import { APP_NAME } from '@/lib/defaults'
 
-type Caravan = { name: string; day_date: string; place: string }
+type Caravan = { day_date: string; place: string }
 export type Spec = {
   id: number
   name: string
@@ -42,7 +43,7 @@ function Head({ c, title, right }: { c: Caravan; title: string; right?: React.Re
     <div className="mb-[3mm] flex items-start justify-between gap-[4mm] border-b-[1.5pt] border-navy-700 pb-[2mm]">
       <div>
         <p className="text-[7.5pt] font-bold uppercase tracking-wide text-gold-700">Association Solident · {title}</p>
-        <p className="font-heading text-[12pt] font-bold leading-tight">{c.name}</p>
+        <p className="font-heading text-[12pt] font-bold leading-tight">{APP_NAME}</p>
         <p className="text-[8.5pt] text-ink-600">
           {day(c)}
           {c.place ? ` · ${c.place}` : ''}

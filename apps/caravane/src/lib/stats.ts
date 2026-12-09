@@ -1,5 +1,6 @@
 import 'server-only'
 import { all, getCaravan } from './db'
+import { APP_NAME } from './defaults'
 
 // Anonymous totals of the day: counts and averages only. Never a name, a CIN, a note or a
 // patient number (the export is what the association keeps after the wipe).
@@ -23,8 +24,8 @@ export type Stats = ReturnType<typeof computeStats>
 
 export function computeStats() {
   const c = getCaravan()
-  const patients = all<{ id: number; age: number | null; sex: 'F' | 'M' | null; status: string; left_reason: string | null; created_at: string; updated_at: string }>(
-    'SELECT id, age, sex, status, left_reason, created_at, updated_at FROM patient',
+  const patients = all<{ id: number; age: number | null; sex: 'F' | 'M' | null; status: string; left_reason: string | null; a_absences: number; created_at: string; updated_at: string }>(
+    'SELECT id, age, sex, status, left_reason, a_absences, created_at, updated_at FROM patient',
   )
   const visits = all<{ patient_id: number; created_at: string }>('SELECT patient_id, created_at FROM area_a_visit')
   const created = new Map(patients.map((p) => [p.id, p.created_at]))
@@ -48,8 +49,7 @@ export function computeStats() {
       }
     })
     const actes: Record<string, number> = {}
-    if (s.form_type === 'dentiste')
-      for (const f of forms) for (const a of Array.isArray(f.actes) ? (f.actes as string[]) : []) actes[a] = (actes[a] ?? 0) + 1
+    if (s.form_type === 'dentiste') for (const f of forms) for (const a of Array.isArray(f.actes) ? (f.actes as string[]) : []) actes[a] = (actes[a] ?? 0) + 1
     return {
       name: s.name,
       formType: s.form_type,
@@ -69,7 +69,7 @@ export function computeStats() {
   for (const p of patients) if (p.status === 'parti') reasons[p.left_reason || 'Sans raison'] = (reasons[p.left_reason || 'Sans raison'] ?? 0) + 1
 
   return {
-    caravan: c ? { name: c.name, date: c.day_date, place: c.place } : null,
+    caravan: c ? { name: APP_NAME, date: c.day_date, closedAt: c.closed_at, place: c.place } : null,
     generatedAt: new Date().toISOString(),
     patients: {
       total: patients.length,
@@ -87,6 +87,7 @@ export function computeStats() {
     zoneA: {
       seen: visits.length,
       noSpecialist: count(visits, (v) => !withRefs.has(v.patient_id)),
+      absences: patients.reduce((n, p) => n + p.a_absences, 0),
       avgWait: avg(visits.map((v) => minutes(created.get(v.patient_id) ?? null, v.created_at))),
     },
     rooms,
@@ -106,7 +107,8 @@ export function statsCsv(s: Stats): string {
   const add = (a: string, b: string, v: string | number | null) => rows.push([a, b, v ?? ''])
   if (s.caravan) {
     add('Caravane', 'Nom', s.caravan.name)
-    add('Caravane', 'Date', s.caravan.date)
+    add('Caravane', 'Premier jour', s.caravan.date)
+    if (s.caravan.closedAt) add('Caravane', 'Clôturée le', s.caravan.closedAt.slice(0, 10))
     add('Caravane', 'Lieu', s.caravan.place)
   }
   add('Patients', 'Inscrits', s.patients.total)
@@ -123,6 +125,7 @@ export function statsCsv(s: Stats): string {
   add('Zone A', 'Vus', s.zoneA.seen)
   add('Zone A', 'Sans spécialiste (directement à la sortie)', s.zoneA.noSpecialist)
   add('Zone A', 'Attente moyenne (min)', s.zoneA.avgWait)
+  add('Zone A', 'Absences (appels sans réponse)', s.zoneA.absences)
   for (const r of s.rooms) {
     add(r.name, 'Orientés', r.oriented)
     add(r.name, 'Vus', r.seen)

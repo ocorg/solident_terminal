@@ -1,8 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import type { ActionResult } from '@/lib/action'
+import { LEAVE_REASONS } from '@/lib/defaults'
 import type { PatientCard } from '@/lib/patients'
 import type { Destination } from '@/lib/routing'
 import { Btn, Spinner } from './ui'
@@ -66,21 +68,33 @@ export function useDraft<T>(name: string, initial: T) {
   return [value, update, clear] as const
 }
 
-/** Polls a station's queue every 3 s; the server answers "nothing new" (204) most of the time. */
+/**
+ * Polls a station's queue every 3 s; the server answers "nothing new" (204) most of the time.
+ * When the coordination changes the settings (rooms, readings), the screen reloads them.
+ */
 export function useQueue<T>(query: string, endpoint = '/api/file') {
+  const router = useRouter()
   const [data, setData] = useState<T | null>(null)
   const rev = useRef<string>('')
-  const refresh = useCallback(async (force = false) => {
-    if (document.visibilityState === 'hidden') return
-    try {
-      const res = await fetch(`${endpoint}?${query}${force || !rev.current ? '' : `&rev=${rev.current}`}`, { cache: 'no-store' })
-      if (res.status === 204) return
-      if (!res.ok) return
-      const json = (await res.json()) as T & { rev: number }
-      rev.current = String(json.rev)
-      setData(json)
-    } catch {}
-  }, [query, endpoint])
+  const settings = useRef<string | null>(null)
+  const refresh = useCallback(
+    async (force = false) => {
+      if (document.visibilityState === 'hidden') return
+      try {
+        const res = await fetch(`${endpoint}?${query}${force || !rev.current ? '' : `&rev=${rev.current}`}`, { cache: 'no-store' })
+        if (res.status === 204) return
+        if (!res.ok) return
+        const json = (await res.json()) as T & { rev: number; settings?: string }
+        rev.current = String(json.rev)
+        if (json.settings !== undefined) {
+          if (settings.current !== null && settings.current !== json.settings) router.refresh()
+          settings.current = json.settings
+        }
+        setData(json)
+      } catch {}
+    },
+    [query, endpoint, router],
+  )
   useEffect(() => {
     void refresh(true)
     const id = setInterval(() => void refresh(), 3000)
@@ -97,15 +111,7 @@ export function useQueue<T>(query: string, endpoint = '/api/file') {
 // ───────── patient search ─────────
 type Found = { id: number; number: number; fullName: string; age: number | null; cin: string | null; status: string }
 
-export function PatientSearch({
-  onPick,
-  search,
-  label = 'Trouver un patient',
-}: {
-  onPick: (p: Found) => void
-  search: (q: string) => Promise<ActionResult<Found[]>>
-  label?: string
-}) {
+export function PatientSearch({ onPick, search, label = 'Trouver un patient' }: { onPick: (p: Found) => void; search: (q: string) => Promise<ActionResult<Found[]>>; label?: string }) {
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState<Found[] | null>(null)
@@ -127,15 +133,7 @@ export function PatientSearch({
   return (
     <div className="space-y-2">
       <form onSubmit={go} className="flex gap-2" data-no-guard>
-        <input
-          className="field flex-1"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="N°, nom ou CIN"
-          aria-label={label}
-          autoComplete="off"
-          enterKeyHint="search"
-        />
+        <input className="field flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="N°, nom ou CIN" aria-label={label} autoComplete="off" enterKeyHint="search" />
         <Btn type="submit" variant="secondary" size="lg" busy={busy}>
           Chercher
         </Btn>
@@ -297,7 +295,7 @@ export function DestinationPanel({ dest, number, onNext, nextLabel = 'Patient su
 /** "Quitte le parcours" with a reason (patient leaving early). */
 export function LeaveRoute({ onLeave }: { onLeave: (reason: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
-  const [reason, setReason] = useState('Parti avant la fin')
+  const [reason, setReason] = useState<string>(LEAVE_REASONS[0])
   const [busy, setBusy] = useState(false)
   if (!open)
     return (
@@ -309,10 +307,9 @@ export function LeaveRoute({ onLeave }: { onLeave: (reason: string) => Promise<b
     <div className="space-y-2 rounded-[12px] border border-danger/30 bg-danger/5 p-3">
       <p className="text-sm font-semibold">Le patient quitte le parcours. Raison :</p>
       <select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>
-        <option>Parti avant la fin</option>
-        <option>Refuse de voir le spécialiste</option>
-        <option>Malaise / urgence</option>
-        <option>Autre</option>
+        {LEAVE_REASONS.map((r) => (
+          <option key={r}>{r}</option>
+        ))}
       </select>
       <div className="flex gap-2">
         <Btn variant="quiet" onClick={() => setOpen(false)}>
@@ -330,6 +327,26 @@ export function LeaveRoute({ onLeave }: { onLeave: (reason: string) => Promise<b
           }}
         >
           Confirmer
+        </Btn>
+      </div>
+    </div>
+  )
+}
+
+/** A patient already open on another phone: take them over here (dead battery, phone swapped…). */
+export function TakeOver({ number, busy, onCancel, onConfirm }: { number: number; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <div className="space-y-2 rounded-[12px] border border-gold-500 bg-gold-100/60 p-3">
+      <p className="text-sm">
+        Le n° <b>{number}</b> est déjà ouvert sur un autre téléphone. Si ce téléphone n’est plus utilisé (batterie vide, téléphone changé), reprenez le patient ici. Ce qui n’a pas été enregistré sur
+        l’autre téléphone sera perdu.
+      </p>
+      <div className="flex gap-2">
+        <Btn variant="quiet" onClick={onCancel}>
+          Annuler
+        </Btn>
+        <Btn variant="primary" className="ms-auto" busy={busy} onClick={onConfirm}>
+          Reprendre le patient
         </Btn>
       </div>
     </div>

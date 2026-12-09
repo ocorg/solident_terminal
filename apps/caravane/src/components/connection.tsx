@@ -57,7 +57,7 @@ export function ConnectionBanner() {
   if (online) return null
   return (
     <div role="alert" className="sticky top-0 z-50 bg-danger px-4 py-3 text-center text-sm font-semibold text-white">
-      Connexion au Wi-Fi de la caravane perdue. Ce qui est saisi reste sur ce téléphone et sera envoyé au retour de la connexion.
+      Connexion au Wi-Fi de la caravane perdue. Ce qui est saisi reste sur ce téléphone : quand ce bandeau disparaît, appuyez de nouveau sur le bouton.
     </div>
   )
 }

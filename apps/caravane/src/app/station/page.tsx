@@ -3,6 +3,7 @@ import { requireSession } from '@/lib/auth'
 import { getCaravan, listSpecialties } from '@/lib/db'
 import { ConnectionBanner } from '@/components/connection'
 import { StationPicker } from './station-picker'
+import { APP_NAME } from '@/lib/defaults'
 
 export const metadata: Metadata = { title: 'Choisir le poste' }
 export const dynamic = 'force-dynamic'
@@ -18,7 +19,10 @@ export default async function StationPage({ searchParams }: { searchParams: Prom
     <>
       <ConnectionBanner />
       <main className="mx-auto max-w-lg p-5">
-        <p className="text-sm font-semibold uppercase tracking-wide text-gold-700">{caravan.name}</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-gold-700">
+          {APP_NAME}
+          {caravan.place ? ` · ${caravan.place}` : ''}
+        </p>
         <h1 className="font-heading text-3xl font-bold">Quel est votre poste ?</h1>
         {refused && <p className="mt-2 rounded-[10px] border-s-4 border-danger bg-danger/10 px-3 py-2 text-sm text-danger">Ce poste demande le code coordinateur.</p>}
         <div className="mt-5">

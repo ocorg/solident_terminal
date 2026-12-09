@@ -4,6 +4,7 @@ import { hashPin } from './auth'
 import { autoWipeAt, tx } from './db'
 import { DEFAULT_READINGS, DEFAULT_SPECIALTIES } from './defaults'
 import { nameKey, normalizeCin, normalizeName } from './names'
+import { APP_NAME } from './defaults'
 
 // Demo caravan: fake patients at every stage of the route, a fake eligibility list with
 // spelling variants, baskets already given. To try every screen without typing 300 people.
@@ -12,9 +13,77 @@ import { nameKey, normalizeCin, normalizeName } from './names'
 export const DEMO_DAY_PIN = '1234'
 export const DEMO_COORD_PIN = '123456'
 
-const WOMEN = ['Fatima Zahra', 'Khadija', 'Aicha', 'Malika', 'Naima', 'Saida', 'Rachida', 'Latifa', 'Hafsa', 'Imane', 'Salma', 'Meryem', 'Hanane', 'Zineb', 'Nadia', 'Samira', 'Houda', 'Loubna', 'Kawtar', 'Siham']
-const MEN = ['Mohamed', 'Ahmed', 'Youssef', 'Hassan', 'Abdellah', 'Mustapha', 'Rachid', 'Omar', 'Brahim', 'Said', 'Khalid', 'Hamza', 'Ayoub', 'Mehdi', 'Abderrahim', 'Driss', 'Karim', 'Yassine', 'Hicham', 'Lahcen']
-const LAST = ['El Idrissi', 'Benali', 'Alaoui', 'Amrani', 'Tazi', 'Bennani', 'El Fassi', 'Berrada', 'Chraibi', 'Ouazzani', 'Lahlou', 'Kettani', 'Bouzidi', 'El Amrani', 'Haddad', 'Naciri', 'Sqalli', 'Zniber', 'Belkadi', 'Ait Ouarab', 'Oulad Ali', 'El Khattabi', 'Boukhari', 'Ziani', 'Mansouri']
+const WOMEN = [
+  'Fatima Zahra',
+  'Khadija',
+  'Aicha',
+  'Malika',
+  'Naima',
+  'Saida',
+  'Rachida',
+  'Latifa',
+  'Hafsa',
+  'Imane',
+  'Salma',
+  'Meryem',
+  'Hanane',
+  'Zineb',
+  'Nadia',
+  'Samira',
+  'Houda',
+  'Loubna',
+  'Kawtar',
+  'Siham',
+]
+const MEN = [
+  'Mohamed',
+  'Ahmed',
+  'Youssef',
+  'Hassan',
+  'Abdellah',
+  'Mustapha',
+  'Rachid',
+  'Omar',
+  'Brahim',
+  'Said',
+  'Khalid',
+  'Hamza',
+  'Ayoub',
+  'Mehdi',
+  'Abderrahim',
+  'Driss',
+  'Karim',
+  'Yassine',
+  'Hicham',
+  'Lahcen',
+]
+const LAST = [
+  'El Idrissi',
+  'Benali',
+  'Alaoui',
+  'Amrani',
+  'Tazi',
+  'Bennani',
+  'El Fassi',
+  'Berrada',
+  'Chraibi',
+  'Ouazzani',
+  'Lahlou',
+  'Kettani',
+  'Bouzidi',
+  'El Amrani',
+  'Haddad',
+  'Naciri',
+  'Sqalli',
+  'Zniber',
+  'Belkadi',
+  'Ait Ouarab',
+  'Oulad Ali',
+  'El Khattabi',
+  'Boukhari',
+  'Ziani',
+  'Mansouri',
+]
 const CIN_LETTERS = ['A', 'AB', 'BE', 'BH', 'C', 'CD', 'D', 'DA', 'EE', 'F', 'G', 'H', 'J', 'K', 'L', 'Z']
 const REASONS = ['Parti avant la fin', 'Ne veut pas attendre', 'Malaise / urgence']
 
@@ -41,7 +110,7 @@ function variant(name: string, r: () => number) {
 export function seedDemo({ patients = 300, list = 400 } = {}) {
   // Deterministic pseudo-random: the same demo every time.
   let seed = 20261209
-  const r = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+  const r = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!
   const now = Date.now()
   const iso = (t: number) => new Date(t).toISOString()
@@ -50,9 +119,9 @@ export function seedDemo({ patients = 300, list = 400 } = {}) {
 
   tx((t: DatabaseSync) => {
     t.prepare('INSERT INTO caravan (id, name, day_date, place, status, day_pin_hash, coord_pin_hash, auto_wipe_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)').run(
-      '[Démo] Caravane d’essai',
+      APP_NAME,
       day,
-      'École fictive, Douar Démo',
+      'Démonstration · patients fictifs',
       'en_cours',
       hashPin(DEMO_DAY_PIN),
       hashPin(DEMO_COORD_PIN),
@@ -84,8 +153,20 @@ export function seedDemo({ patients = 300, list = 400 } = {}) {
       const f = i / patients
       const stage = f < 0.6 ? (i % 17 === 5 ? 'parti' : 'termine') : f < 0.85 ? 'zone_b' : 'attente_a'
       const pid = Number(
-        insP.run(i + 1, name, normalizeName(name), nameKey(name), age, female ? 'F' : 'M', normalizeCin(cin), stage, stage === 'parti' ? pick(REASONS) : null, `Accueil ${1 + (i % 2)}`, iso(arrived), iso(arrived))
-          .lastInsertRowid,
+        insP.run(
+          i + 1,
+          name,
+          normalizeName(name),
+          nameKey(name),
+          age,
+          female ? 'F' : 'M',
+          normalizeCin(cin),
+          stage,
+          stage === 'parti' ? pick(REASONS) : null,
+          `Accueil ${1 + (i % 2)}`,
+          iso(arrived),
+          iso(arrived),
+        ).lastInsertRowid,
       )
       let clock = arrived
       if (stage === 'attente_a') {
@@ -103,7 +184,14 @@ export function seedDemo({ patients = 300, list = 400 } = {}) {
         else if (rd.label.startsWith('Temp')) values[rd.id] = (36.4 + r() * 1.4).toFixed(1)
         else if (rd.label.startsWith('Fréq')) values[rd.id] = String(62 + Math.floor(r() * 30))
       }
-      insV.run(pid, JSON.stringify(values), pick(['Douleurs dentaires', 'Baisse de la vue', 'Fatigue', 'Contrôle', 'Toux', 'Maux de tête', 'Démangeaisons']), '', `Dr ${pick(['A', 'B', 'C'])}`, iso(clock))
+      insV.run(
+        pid,
+        JSON.stringify(values),
+        pick(['Douleurs dentaires', 'Baisse de la vue', 'Fatigue', 'Contrôle', 'Toux', 'Maux de tête', 'Démangeaisons']),
+        '',
+        `Dr ${pick(['A', 'B', 'C'])}`,
+        iso(clock),
+      )
 
       // Specialties to see (plausible for age and sex); optician always last
       const want = new Set<number>()
@@ -133,7 +221,11 @@ export function seedDemo({ patients = 300, list = 400 } = {}) {
           const rid = Number(insRef.run(pid, s.id, 'fait', null, absences, iso(queued), iso(called), iso(done)).lastInsertRowid)
           const form =
             s.form_type === 'dentiste'
-              ? { actes: ['Consultation', ...(r() < 0.5 ? ['Détartrage'] : []), ...(r() < 0.3 ? ['Extraction'] : [])], dents: r() < 0.5 ? pick(['16', '26', '36', '46', '11']) : '', aOrienter: r() < 0.1 }
+              ? {
+                  actes: ['Consultation', ...(r() < 0.5 ? ['Détartrage'] : []), ...(r() < 0.3 ? ['Extraction'] : [])],
+                  dents: r() < 0.5 ? pick(['16', '26', '36', '46', '11']) : '',
+                  aOrienter: r() < 0.1,
+                }
               : s.form_type === 'opticien'
                 ? { acuiteOD: `${5 + Math.floor(r() * 5)}/10`, acuiteOG: `${5 + Math.floor(r() * 5)}/10`, lunettes: r() < 0.7 }
                 : {}

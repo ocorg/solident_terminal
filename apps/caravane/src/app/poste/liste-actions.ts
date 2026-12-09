@@ -26,7 +26,7 @@ export type EntryResult = { id: number | null; duplicates: Candidate[] }
 
 export async function addEntry(input: z.input<typeof entrySchema>) {
   return run<EntryResult>(async () => {
-    const s = await requireSessionAction()
+    const s = await requireSessionAction({ open: true })
     const d = entrySchema.parse(input)
     const already = get<{ id: number }>('SELECT id FROM eligibility WHERE client_key = ?', d.clientKey)
     if (already) return ok({ id: already.id, duplicates: [] })
@@ -47,7 +47,7 @@ export async function addEntry(input: z.input<typeof entrySchema>) {
 /** Remove a wrong line (only while no basket was given for it). */
 export async function deleteEntry(input: { id: number }) {
   return run(async () => {
-    await requireSessionAction()
+    await requireSessionAction({ open: true })
     const eid = id.parse(input.id)
     const res = tx((t) => {
       const e = t.prepare('SELECT basket_given FROM eligibility WHERE id = ?').get(eid) as { basket_given: number } | undefined
@@ -71,7 +71,7 @@ const importSchema = z.object({
 /** CSV typed in Excel: rows already in the list (same CIN, or same name without CIN) are skipped. */
 export async function importEntries(input: z.input<typeof importSchema>) {
   return run(async () => {
-    const s = await requireSessionAction()
+    const s = await requireSessionAction({ open: true })
     const d = importSchema.parse(input)
     const res = tx((t) => {
       const byCin = t.prepare('SELECT 1 FROM eligibility WHERE cin = ?')
@@ -112,8 +112,7 @@ export async function exitCheck(input: { patientId: number }) {
     const card = patientCard(pid)
     if (!card) return fail('Patient introuvable.')
     const st = card.patient.status
-    const remaining =
-      st === 'attente_a' || st === 'zone_a' ? ['Zone A'] : card.referrals.filter((r) => ['a_faire', 'en_file', 'en_consultation'].includes(r.status)).map((r) => r.name)
+    const remaining = st === 'attente_a' || st === 'zone_a' ? ['Zone A'] : card.referrals.filter((r) => ['a_faire', 'en_file', 'en_consultation'].includes(r.status)).map((r) => r.name)
     return ok({
       card,
       complete: st === 'termine',
@@ -141,12 +140,11 @@ const giveSchema = z.object({
 /** "Bon remis": locked, once per line of the list and once per patient. */
 export async function giveBasket(input: z.input<typeof giveSchema>) {
   return run(async () => {
-    const s = await requireSessionAction()
+    const s = await requireSessionAction({ open: true })
     const d = giveSchema.parse(input)
     const res = tx((t): { error: string } | { givenAt: string } => {
       const e = t.prepare('SELECT basket_given, given_at, given_by, given_key, patient_id FROM eligibility WHERE id = ?').get(d.eligibilityId) as
-        | { basket_given: number; given_at: string; given_by: string; given_key: string | null; patient_id: number | null }
-        | undefined
+        { basket_given: number; given_at: string; given_by: string; given_key: string | null; patient_id: number | null } | undefined
       if (!e) return { error: 'Ligne introuvable dans la liste.' }
       if (e.basket_given) {
         if (e.given_key === d.key) return { givenAt: e.given_at } // same tap, retried after a Wi-Fi cut

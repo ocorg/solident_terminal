@@ -1,7 +1,7 @@
 // P2 end-to-end check against the portable server (fresh data folder).
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,13 +10,18 @@ const require = createRequire(new URL('../../../tools/qa/package.json', import.m
 const { chromium } = require('playwright-core')
 
 const HERE = path.join(os.tmpdir(), 'caravane-tests', 'parcours') // test database, screenshots, PDFs
-const BUNDLE = fileURLToPath(new URL('../dist/caravane-portable', import.meta.url))
+const BUNDLE = fileURLToPath(new URL('../dist/Caravane-Solident', import.meta.url))
 const DATA = path.join(HERE, 'data')
+const dayISO = (offset = 0) => new Date(Date.now() + offset * 86400_000).toLocaleDateString('sv-SE') // YYYY-MM-DD, laptop time
+// The laptop's own browser: opened with the secret key the launcher uses (data/ordinateur.key).
+const laptopUrl = () => `/ordinateur?cle=${readFileSync(path.join(DATA, 'ordinateur.key'), 'utf8').trim()}`
 const PORT = 8090
 rmSync(DATA, { recursive: true, force: true })
 mkdirSync(DATA, { recursive: true })
 
-const ip = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+const ip = Object.values(os.networkInterfaces())
+  .flat()
+  .find((i) => i && i.family === 'IPv4' && !i.internal)?.address
 const LAPTOP = `http://localhost:${PORT}`
 const PHONE = `http://${ip}:${PORT}`
 
@@ -48,13 +53,15 @@ async function ctx(base, mobile = true) {
 try {
   // ── laptop setup
   const lap = await (await ctx(LAPTOP, false)).newPage()
-  await lap.goto('/accueil')
-  await lap.fill('#s-name', 'Caravane test P2')
-  await lap.fill('#s-date', '2026-12-08')
+  await lap.goto(laptopUrl())
+  await lap.fill('#s-place', 'Douar Test, Ksar El Kébir')
+  await lap.fill('#s-date', dayISO())
   await lap.fill('#s-day', '1234')
   await lap.fill('#s-coord', '987654')
   await lap.click('button:has-text("Créer la caravane")')
-  await lap.waitForTimeout(1500); await lap.screenshot({ path: path.join(HERE, 'p2-setup.png') }); await lap.waitForSelector('#s-name', { state: 'detached', timeout: 15000 })
+  await lap.waitForTimeout(1500)
+  await lap.screenshot({ path: path.join(HERE, 'p2-setup.png') })
+  await lap.waitForSelector('#s-place', { state: 'detached', timeout: 15000 })
   check('setup done on laptop', true)
 
   async function phone(station, opts = {}) {
@@ -77,7 +84,11 @@ try {
   async function register(p, name, age, sex) {
     await p.fill('#i-name', name)
     await p.fill('#i-age', String(age))
-    if (sex) await p.getByRole('radio', { name: sex === 'F' ? /F/ : /M|H/ }).first().click()
+    if (sex)
+      await p
+        .getByRole('radio', { name: sex === 'F' ? /F/ : /M|H/ })
+        .first()
+        .click()
     await p.getByRole('button', { name: 'Inscrire' }).click()
   }
   async function bigNumber(p) {
@@ -103,8 +114,10 @@ try {
 
   // two phones registering at the same moment
   const ins2 = await phone('^Inscription', { label: 'Accueil 2' })
-  await ins.fill('#i-name', 'Ahmed Tazi'); await ins.fill('#i-age', '52')
-  await ins2.fill('#i-name', 'Khadija Amrani'); await ins2.fill('#i-age', '38')
+  await ins.fill('#i-name', 'Ahmed Tazi')
+  await ins.fill('#i-age', '52')
+  await ins2.fill('#i-name', 'Khadija Amrani')
+  await ins2.fill('#i-age', '38')
   await Promise.all([ins.getByRole('button', { name: 'Inscrire' }).click(), ins2.getByRole('button', { name: 'Inscrire' }).click()])
   const [a, b] = await Promise.all([bigNumber(ins), bigNumber(ins2)])
   check('simultaneous registrations get different numbers', a !== b && [a, b].sort().join() === '3,4', `${a} / ${b}`)
@@ -222,7 +235,15 @@ try {
   await opt.waitForSelector('text=/Appeler le suivant · n° 1/', { timeout: 10000 })
   await opt.getByRole('button', { name: /Appeler le suivant/ }).click()
   await head(opt)
-  check('optician sees the dentist note (Extraction, dent 36)', (await opt.getByText('Déjà vu').isVisible()) && (await opt.getByText(/Extraction/).first().isVisible()) && (await opt.getByText(/36/).first().isVisible()))
+  check(
+    'optician sees the dentist note (Extraction, dent 36)',
+    (await opt.getByText('Déjà vu').isVisible()) &&
+      (await opt
+        .getByText(/Extraction/)
+        .first()
+        .isVisible()) &&
+      (await opt.getByText(/36/).first().isVisible()),
+  )
   await opt.fill('#op-aod', '6/10')
   await opt.getByLabel('Lunettes remises').check()
   await opt.getByRole('button', { name: /Terminé/ }).click()
@@ -257,7 +278,10 @@ try {
   check('orientation by name: Idrissi → Sortie', /Sortie/.test(d), d)
 
   // leave early
-  await zp2.getByRole('button', { name: /Patient suivant/ }).click().catch(() => {})
+  await zp2
+    .getByRole('button', { name: /Patient suivant/ })
+    .click()
+    .catch(() => {})
   await ped.screenshot({ path: path.join(HERE, 'p2-pediatrie.png'), fullPage: true })
   await den1.screenshot({ path: path.join(HERE, 'p2-dentiste.png'), fullPage: true })
   await opt.screenshot({ path: path.join(HERE, 'p2-optique.png'), fullPage: true })

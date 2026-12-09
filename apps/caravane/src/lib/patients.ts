@@ -1,6 +1,6 @@
 import 'server-only'
 import { all, db, get } from './db'
-import { makeSearcher, normalizeCin } from './names'
+import { latinDigits, makeSearcher, normalizeCin } from './names'
 import { currentDestination } from './routing'
 
 export type PatientRow = {
@@ -26,7 +26,7 @@ export const STATUS_LABEL: Record<PatientRow['status'], string> = {
 
 /** Find patients by number, CIN or name (best candidates first; a person always picks). */
 export function searchPatients(q: string, limit = 8): (PatientRow & { score: number })[] {
-  const s = q.trim()
+  const s = latinDigits(q).trim()
   if (!s) return []
   if (/^\d+$/.test(s)) {
     const p = get<PatientRow>('SELECT * FROM patient WHERE number = ?', Number(s))
@@ -70,7 +70,18 @@ export function patientCard(patientId: number): PatientCard | null {
       doctor: visit.doctor,
     }
   }
-  const referrals = all<{ id: number; specialty_id: number; name: string; room: string; form_type: string; status: string; absences: number; note: string | null; form: string | null; doctor: string | null }>(
+  const referrals = all<{
+    id: number
+    specialty_id: number
+    name: string
+    room: string
+    form_type: string
+    status: string
+    absences: number
+    note: string | null
+    form: string | null
+    doctor: string | null
+  }>(
     `SELECT r.id, r.specialty_id, s.name, s.room, s.form_type, r.status, r.absences, n.note, n.form, n.doctor
        FROM referral r JOIN specialty s ON s.id = r.specialty_id LEFT JOIN specialist_note n ON n.referral_id = r.id
       WHERE r.patient_id = ? ORDER BY COALESCE(r.done_at, '9999'), s.sort`,

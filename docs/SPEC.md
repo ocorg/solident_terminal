@@ -403,13 +403,14 @@ A separate Next.js app for the caravan day itself, **independent of the website*
 
 | Topic | Choice |
 | --- | --- |
-| Runtime | Next 16 standalone + Node 22 `node:sqlite` (one file `data/caravane.db`, WAL, synchronous NORMAL). Portable folder with its own `node.exe` and a double-click launcher (firewall rule, no sleep) |
-| Access | Day PIN (team) and coordinator PIN (settings, export, wipe, paper kit), scrypt, global lock after 8 wrong tries per minute. Setup and Accueil only on the laptop itself |
-| Patient flow | Inscription (number, duplicate check by CIN or close name) → Zone A (readings, complaint, specialists to see) → specialty rooms one queue at a time (shortest queue first, "always last" rooms last) → Sortie (route finished? on the eligibility list? → basket voucher) |
+| Name | Always **Caravane Solident** (owned by Association Solident); only the place and the first day change per run |
+| Runtime | Next 16 standalone + Node 22 `node:sqlite` (one file `data/caravane.db`, WAL, synchronous NORMAL). Portable folder `Caravane-Solident` with its own `node.exe` and the launcher `Demarrer-Caravane-Solident.bat` (firewall rule, no sleep). Windows 10/11 x64 only |
+| Access | Day PIN (team) and coordinator PIN (settings, export, wipe, paper kit), scrypt. Wrong PINs: 5 per phone per minute → that phone waits 60 s; 30 per minute across all phones → everyone waits 60 s. Setup, Accueil and the paper kit without PIN only on the laptop: Host = localhost **and** the cookie set by `/ordinateur?cle=` with the key in `data/ordinateur.key` (the launcher opens that link), so a phone forging the Host header is refused |
+| Patient flow | Inscription (number, duplicate check by CIN or close name; names in Latin or Arabic letters, Arabic transliterated for matching) → Zone A (Absent = end of the queue) (readings, complaint, specialists to see) → specialty rooms one queue at a time (shortest queue first, "always last" rooms last) → Sortie (route finished? on the eligibility list? → basket voucher) |
 | Eligibility list | Typed the day before from several phones or imported from CSV; one basket per list line and per patient; basket-only visitors allowed |
 | Live updates | Polling every 3 s with a change counter (empty 204 when nothing changed); no WebSockets |
 | Offline phones | Drafts in localStorage, retry-safe writes with client keys; connection banner |
-| Coordination | Queues, bottlenecks, long waits, absents, patient lookup, basket undo |
-| Closing | Anonymous totals (CSV + printable page, no name / CIN / note), then wipe; automatic wipe 48 h after the day |
+| Coordination | Queues, bottlenecks, long waits, absents (Zone A + rooms), patient lookup, basket undo. A phone that dies mid-patient: another phone of the same station "Reprendre le patient". Rooms added or switched off in Préparation reach the phones within seconds; a room switched off re-routes its queue |
+| Closing | One run can span several days; it stays open until "Clôturer la journée" (phones then read-only; reopen possible). Anonymous totals (CSV + printable page, no name / CIN / note), then "Effacer les données". Automatic wipe 48 h after closing, or 14 days after the first day if never closed |
 | Plan B | Printable A4 paper kit generated from the settings (`/imprimer`) |
-| Tested | 96 end-to-end checks + load test (1000 patients, 30 phones): `apps/caravane/tests` |
+| Tested | 127 end-to-end checks + load test (1000 patients, 30 phones): `apps/caravane/tests` |

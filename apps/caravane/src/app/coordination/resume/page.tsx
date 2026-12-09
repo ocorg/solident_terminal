@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { APP_NAME } from '@/lib/defaults'
 import { requireSession } from '@/lib/auth'
 import { computeStats } from '@/lib/stats'
 import { PrintButton } from '@/components/print-button'
@@ -18,7 +19,7 @@ export default async function ResumePage() {
       <header className="flex items-start justify-between gap-4 border-b-2 border-navy-700 pb-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-gold-700">Association Solident · totaux anonymes</p>
-          <h1 className="font-heading text-2xl font-bold">{s.caravan?.name ?? 'Caravane'}</h1>
+          <h1 className="font-heading text-2xl font-bold">{APP_NAME}</h1>
           <p className="text-ink-600">
             {s.caravan ? new Date(`${s.caravan.date}T12:00:00`).toLocaleDateString('fr-FR', { dateStyle: 'full' }) : ''}
             {s.caravan?.place ? ` · ${s.caravan.place}` : ''}
@@ -52,6 +53,7 @@ export default async function ResumePage() {
         <Row k="Patients vus" v={s.zoneA.seen} strong />
         <Row k="Sans spécialiste (directement à la sortie)" v={s.zoneA.noSpecialist} />
         <Row k="Attente moyenne avant la Zone A" v={min(s.zoneA.avgWait)} />
+        <Row k="Absences (appels sans réponse)" v={s.zoneA.absences} />
       </Section>
 
       <Section title="Spécialités">

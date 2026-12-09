@@ -1,3 +1,9 @@
+/** The operation's name, everywhere: it belongs to Association Solident. The caravan's own name field holds the place / edition. */
+export const APP_NAME = 'Caravane Solident'
+
+/** Why a patient leaves before the end of the route (one list everywhere, so the export totals add up). */
+export const LEAVE_REASONS = ['Parti avant la fin', 'Ne veut pas attendre', 'Refuse de voir le spécialiste', 'Malaise / urgence', 'Autre'] as const
+
 // Starting lists for a new caravan (all editable in Préparation).
 export const DEFAULT_READINGS: { label: string; unit: string; kind: 'number' | 'text' | 'pair' }[] = [
   { label: 'Tension artérielle', unit: 'cmHg', kind: 'pair' },

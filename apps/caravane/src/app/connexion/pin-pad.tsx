@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Spinner } from '@/components/ui'
 import { login } from '../actions'
+import { call } from '@/components/station-kit'
 
 /** Big numeric keypad (works the same on every phone, no keyboard popping up). */
 export function PinPad({ onSubmit, label = 'Valider' }: { onSubmit?: (pin: string) => Promise<boolean>; label?: string }) {
@@ -18,11 +19,10 @@ export function PinPad({ onSubmit, label = 'Valider' }: { onSubmit?: (pin: strin
     let success = false
     if (onSubmit) success = await onSubmit(pin)
     else {
-      const res = await login({ pin })
-      if (res.status === 'error') toast.error(res.message)
-      else {
+      const res = await call(() => login({ pin }))
+      if (res) {
         success = true
-        toast.success(res.data.coord ? 'Connecté (coordination)' : 'Connecté')
+        toast.success(res.coord ? 'Connecté (coordination)' : 'Connecté')
         router.replace('/station')
       }
     }

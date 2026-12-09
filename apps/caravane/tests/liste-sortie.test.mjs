@@ -1,7 +1,7 @@
 // P3 end-to-end check: eligibility list typed from 5 phones + Sortie (basket once only).
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,12 +10,17 @@ const require = createRequire(new URL('../../../tools/qa/package.json', import.m
 const { chromium } = require('playwright-core')
 
 const HERE = path.join(os.tmpdir(), 'caravane-tests', 'liste-sortie') // test database, screenshots, PDFs
-const BUNDLE = fileURLToPath(new URL('../dist/caravane-portable', import.meta.url))
+const BUNDLE = fileURLToPath(new URL('../dist/Caravane-Solident', import.meta.url))
 const DATA = path.join(HERE, 'data')
+const dayISO = (offset = 0) => new Date(Date.now() + offset * 86400_000).toLocaleDateString('sv-SE') // YYYY-MM-DD, laptop time
+// The laptop's own browser: opened with the secret key the launcher uses (data/ordinateur.key).
+const laptopUrl = () => `/ordinateur?cle=${readFileSync(path.join(DATA, 'ordinateur.key'), 'utf8').trim()}`
 const PORT = 8091
 rmSync(DATA, { recursive: true, force: true })
 mkdirSync(DATA, { recursive: true })
-const ip = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+const ip = Object.values(os.networkInterfaces())
+  .flat()
+  .find((i) => i && i.family === 'IPv4' && !i.internal)?.address
 const server = spawn(path.join(BUNDLE, 'node/node.exe'), ['server.js'], {
   cwd: path.join(BUNDLE, 'app/apps/caravane'),
   env: { ...process.env, PORT: String(PORT), HOSTNAME: '0.0.0.0', CARAVANE_DATA_DIR: DATA, NODE_ENV: 'production' },
@@ -64,13 +69,13 @@ const waitTotal = async (p, n) => {
 
 try {
   const lap = await (await ctx(`http://localhost:${PORT}`, false)).newPage()
-  await lap.goto('/accueil')
-  await lap.fill('#s-name', 'Caravane test P3')
-  await lap.fill('#s-date', '2026-12-08')
+  await lap.goto(laptopUrl())
+  await lap.fill('#s-place', 'Douar Test, Ksar El Kébir')
+  await lap.fill('#s-date', dayISO())
   await lap.fill('#s-day', '1234')
   await lap.fill('#s-coord', '987654')
   await lap.click('button:has-text("Créer la caravane")')
-  await lap.waitForSelector('#s-name', { state: 'detached', timeout: 15000 })
+  await lap.waitForSelector('#s-place', { state: 'detached', timeout: 15000 })
   check('setup done', true)
 
   // ── 5 phones typing the list at the same time (page = phone number)
@@ -171,7 +176,10 @@ try {
 
   const za = await phone('Zone A')
   async function zoneA(specs) {
-    await za.getByRole('button', { name: /Appeler le suivant|Patient suivant/ }).first().click()
+    await za
+      .getByRole('button', { name: /Appeler le suivant|Patient suivant/ })
+      .first()
+      .click()
     await za.waitForSelector('#za-complaint')
     if (specs === 'none') await za.getByRole('button', { name: /Aucun spécialiste/ }).click()
     else for (const s of specs) await za.getByRole('button', { name: new RegExp('^' + s) }).click()

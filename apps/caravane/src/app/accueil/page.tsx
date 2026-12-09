@@ -7,6 +7,7 @@ import { db, getCaravan } from '@/lib/db'
 import { lanAddresses } from '@/lib/net'
 import { AutoRefresh } from './auto-refresh'
 import { SetupForm } from './setup-form'
+import { APP_NAME } from '@/lib/defaults'
 
 export const metadata: Metadata = { title: 'Accueil' }
 export const dynamic = 'force-dynamic'
@@ -21,7 +22,9 @@ export default async function AccueilPage() {
     return (
       <main className="mx-auto max-w-md p-6 text-center">
         <h1 className="font-heading text-2xl font-bold">Écran réservé à l’ordinateur</h1>
-        <p className="mt-2 text-ink-600">Cet écran s’ouvre sur l’ordinateur de la caravane. Sur un téléphone, utilisez le code du jour.</p>
+        <p className="mt-2 text-ink-600">
+          Cet écran s’ouvre sur l’ordinateur de la caravane, avec le fichier « Demarrer-Caravane-Solident » (double-clic). Sur un téléphone, utilisez le code du jour.
+        </p>
         <Link href="/connexion" className="btn btn-primary mt-6">
           Se connecter
         </Link>
@@ -33,8 +36,8 @@ export default async function AccueilPage() {
     return (
       <main className="mx-auto max-w-2xl p-6 sm:p-10">
         <p className="text-sm font-semibold uppercase tracking-wide text-gold-700">Association Solident</p>
-        <h1 className="font-heading text-3xl font-bold">Nouvelle caravane</h1>
-        <p className="mt-1 text-ink-600">Créez la journée. Vous pourrez ensuite régler les spécialités, les salles et les mesures dans « Préparation ».</p>
+        <h1 className="font-heading text-3xl font-bold">Nouvelle Caravane Solident</h1>
+        <p className="mt-1 text-ink-600">Créez la caravane. Vous pourrez ensuite régler les spécialités, les salles et les mesures dans « Préparation ».</p>
         <div className="mt-6">
           <SetupForm />
         </div>
@@ -54,8 +57,10 @@ export default async function AccueilPage() {
       <AutoRefresh seconds={10} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-gold-700">Caravane · {new Date(`${caravan.day_date}T12:00:00`).toLocaleDateString('fr-FR', { dateStyle: 'full' })}</p>
-          <h1 className="font-heading text-4xl font-bold">{caravan.name}</h1>
+          <p className="text-sm font-semibold uppercase tracking-wide text-gold-700">
+            Association Solident · {caravan.status === 'cloturee' ? 'caravane clôturée' : `depuis le ${new Date(`${caravan.day_date}T12:00:00`).toLocaleDateString('fr-FR', { dateStyle: 'full' })}`}
+          </p>
+          <h1 className="font-heading text-4xl font-bold">{APP_NAME}</h1>
           {caravan.place && <p className="text-lg text-ink-600">{caravan.place}</p>}
         </div>
         <div className="flex gap-2">
@@ -121,7 +126,15 @@ export default async function AccueilPage() {
         <div className="card p-4 sm:col-span-2">
           <p className="text-sm font-semibold text-ink-600">Adresses de cet ordinateur</p>
           <ul className="mt-1 text-sm">
-            {addresses.length ? addresses.map((a) => <li key={a.address}>{a.address} <span className="text-ink-600">({a.name})</span></li>) : <li className="text-ink-600">Aucune</li>}
+            {addresses.length ? (
+              addresses.map((a) => (
+                <li key={a.address}>
+                  {a.address} <span className="text-ink-600">({a.name})</span>
+                </li>
+              ))
+            ) : (
+              <li className="text-ink-600">Aucune</li>
+            )}
           </ul>
           <p className="mt-1 text-xs text-ink-600">Si l’adresse change en cours de journée, les QR codes changent aussi : réservez une adresse fixe pour l’ordinateur dans le routeur.</p>
         </div>

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Btn, Label } from '@/components/ui'
 import { chooseStation, elevate, logout } from '../actions'
 import { PinPad } from '../connexion/pin-pad'
+import { call } from '@/components/station-kit'
 
 type St = 'inscription' | 'zone_a' | 'specialite' | 'orientation' | 'sortie' | 'eligibilite' | 'coordination' | 'preparation'
 
@@ -50,9 +51,9 @@ export function StationPicker({
   async function confirm() {
     if (!station) return
     setBusy(true)
-    const res = await chooseStation({ station, specialtyId: station === 'specialite' ? specialtyId : null, label })
+    const res = await call(() => chooseStation({ station, specialtyId: station === 'specialite' ? specialtyId : null, label }))
     setBusy(false)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     router.replace(station === 'preparation' ? '/preparation' : station === 'coordination' ? '/coordination' : '/poste')
   }
 
@@ -63,11 +64,8 @@ export function StationPicker({
         <PinPad
           label="Vérifier"
           onSubmit={async (pin) => {
-            const res = await elevate({ pin })
-            if (res.status === 'error') {
-              toast.error(res.message)
-              return false
-            }
+            const res = await call(() => elevate({ pin }))
+            if (res === null) return false
             toast.success('Accès coordination activé')
             setIsCoord(true)
             setAskCoord(false)

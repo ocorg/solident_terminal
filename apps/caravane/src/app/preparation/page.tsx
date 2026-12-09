@@ -5,6 +5,7 @@ import { getCaravan, listReadings, listSpecialties } from '@/lib/db'
 import { ConnectionBanner } from '@/components/connection'
 import { changeStation } from '../actions'
 import { InfoForm, PinForm, ReadingList, SpecialtyList } from './editors'
+import { APP_NAME } from '@/lib/defaults'
 
 export const metadata: Metadata = { title: 'Préparation' }
 export const dynamic = 'force-dynamic'
@@ -17,7 +18,10 @@ export default async function PreparationPage() {
       <ConnectionBanner />
       <header className="flex items-center justify-between gap-3 bg-navy-900 px-4 py-3 text-white">
         <div className="min-w-0">
-          <p className="truncate text-xs text-white/70">{c.name}</p>
+          <p className="truncate text-xs text-white/70">
+            {APP_NAME}
+            {c.place ? ` · ${c.place}` : ''}
+          </p>
           <p className="font-heading text-lg font-bold">Préparation</p>
         </div>
         <form action={changeStation}>
@@ -29,10 +33,9 @@ export default async function PreparationPage() {
       <main className="mx-auto max-w-3xl space-y-8 p-5">
         <section className="space-y-3">
           <h2 className="font-heading text-xl font-bold">La caravane</h2>
-          <InfoForm initial={{ name: c.name, dayDate: c.day_date, place: c.place, status: c.status, wifiSsid: c.wifi_ssid, wifiPassword: c.wifi_password }} />
+          <InfoForm initial={{ dayDate: c.day_date, place: c.place, wifiSsid: c.wifi_ssid, wifiPassword: c.wifi_password }} />
           <p className="text-sm text-ink-600">
-            Effacement automatique prévu le{' '}
-            <strong>{new Date(c.auto_wipe_at).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</strong>.
+            Effacement automatique prévu le <strong>{new Date(c.auto_wipe_at).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</strong>.
           </p>
         </section>
         <section className="space-y-3">
@@ -51,7 +54,10 @@ export default async function PreparationPage() {
         </section>
         <section className="space-y-3">
           <h2 className="font-heading text-xl font-bold">Kit papier (Plan B)</h2>
-          <p className="text-sm text-ink-600">Fiches patient, registre d’inscription, feuilles de salle et liste d’éligibilité à cocher, générés à partir de ces réglages. À imprimer avant la caravane : ils servent aussi de secours si l’ordinateur tombe en panne.</p>
+          <p className="text-sm text-ink-600">
+            Fiches patient, registre d’inscription, feuilles de salle et liste d’éligibilité à cocher, générés à partir de ces réglages. À imprimer avant la caravane : ils servent aussi de secours si
+            l’ordinateur tombe en panne.
+          </p>
           <Link href="/imprimer" className="btn btn-primary">
             Préparer le kit papier
           </Link>

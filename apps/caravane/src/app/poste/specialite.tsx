@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Btn, Label } from '@/components/ui'
-import { call, DestinationPanel, EarlierNotes, LeaveRoute, PatientHeader, PatientSearch, useDraft, useQueue, ZoneASummary } from '@/components/station-kit'
+import { call, DestinationPanel, EarlierNotes, LeaveRoute, PatientHeader, PatientSearch, TakeOver, useDraft, useQueue, ZoneASummary } from '@/components/station-kit'
 import type { PatientCard } from '@/lib/patients'
 import type { Destination } from '@/lib/routing'
 import { findPatients, getCard, leaveRoute, roomAbsent, roomCall, roomFinish } from './actions'
@@ -24,6 +24,7 @@ export function Specialite({ spec }: { spec: Spec }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [dest, setDest] = useState<{ d: Destination; number: number } | null>(null)
   const [ask, setAsk] = useState<{ id: number; number: number } | null>(null)
+  const [take, setTake] = useState<{ id: number; number: number } | null>(null)
 
   const open = useCallback(async (referralId: number, patientId: number) => {
     const card = await call(() => getCard({ patientId }))
@@ -40,13 +41,15 @@ export function Specialite({ spec }: { spec: Spec }) {
     if (q.mine) void open(q.mine.referralId, q.mine.patientId)
   }, [q, open])
 
-  async function callPatient(patientId?: number, addIfMissing = false) {
+  async function callPatient(patientId?: number, addIfMissing = false, takeOver = false) {
     setBusy('call')
-    const r = await call(() => roomCall({ specialtyId: spec.id, patientId: patientId ?? null, addIfMissing }))
+    const r = await call(() => roomCall({ specialtyId: spec.id, patientId: patientId ?? null, addIfMissing, takeOver }))
     setBusy(null)
     if (!r) return
     if ('notReferred' in r) return
+    if ('busy' in r) return
     setAsk(null)
+    setTake(null)
     setDest(null)
     await open(r.referralId, r.patientId)
     void refresh()
@@ -96,10 +99,12 @@ export function Specialite({ spec }: { spec: Spec }) {
             setBusy(null)
             if (!r) return
             if ('notReferred' in r) return setAsk({ id: p.id, number: p.number })
+            if ('busy' in r) return setTake({ id: p.id, number: p.number })
             await open(r.referralId, r.patientId)
             void refresh()
           }}
         />
+        {take && <TakeOver number={take.number} busy={busy === 'call'} onCancel={() => setTake(null)} onConfirm={() => void callPatient(take.id, false, true)} />}
         {ask && (
           <div className="space-y-2 rounded-[12px] border border-gold-500 bg-gold-100/60 p-3">
             <p className="text-sm">
@@ -176,8 +181,7 @@ function RoomForm({ spec, referralId, card, onDone }: { spec: Spec; referralId: 
               <input id="sp-dents" className="field" value={str('dents')} onChange={(e) => set('dents', e.target.value)} autoComplete="off" />
             </div>
             <label className="flex min-h-12 items-center gap-3 font-semibold">
-              <input type="checkbox" checked={f.form.aOrienter === true} onChange={(e) => set('aOrienter', e.target.checked)} />
-              À orienter vers un cabinet / un hôpital
+              <input type="checkbox" checked={f.form.aOrienter === true} onChange={(e) => set('aOrienter', e.target.checked)} />À orienter vers un cabinet / un hôpital
             </label>
           </>
         )}

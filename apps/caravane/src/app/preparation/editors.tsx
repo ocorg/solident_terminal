@@ -3,55 +3,40 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { call } from '@/components/station-kit'
 import { Btn, Label } from '@/components/ui'
 import type { ReadingDef, Specialty } from '@/lib/db'
 import { FORM_TYPE_LABEL, READING_KIND_LABEL } from '@/lib/defaults'
 import { changePin, deleteReading, deleteSpecialty, move, saveInfo, saveReading, saveSpecialty } from './actions'
 
-const STATUS_LABEL = { preparation: 'En préparation', en_cours: 'En cours (jour J)', cloturee: 'Clôturée' } as const
-
 // ───────── caravan info ─────────
-export function InfoForm({ initial }: { initial: { name: string; dayDate: string; place: string; status: keyof typeof STATUS_LABEL; wifiSsid: string; wifiPassword: string } }) {
+export function InfoForm({ initial }: { initial: { dayDate: string; place: string; wifiSsid: string; wifiPassword: string } }) {
   const router = useRouter()
   const [f, setF] = useState(initial)
   const [busy, setBusy] = useState(false)
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   const dirty = JSON.stringify(f) !== JSON.stringify(initial)
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const res = await saveInfo(f)
+    const res = await call(() => saveInfo(f))
     setBusy(false)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     toast.success('Informations enregistrées')
     router.refresh()
   }
   return (
     <form onSubmit={save} className="card space-y-4 p-5">
-      <div>
-        <Label htmlFor="i-name">Nom</Label>
-        <input id="i-name" className="field" value={f.name} onChange={set('name')} required />
-      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <Label htmlFor="i-date">Date</Label>
-          <input id="i-date" type="date" className="field" value={f.dayDate} onChange={set('dayDate')} required />
+          <Label htmlFor="i-place">Lieu</Label>
+          <input id="i-place" className="field" value={f.place} onChange={set('place')} required minLength={2} />
         </div>
         <div>
-          <Label htmlFor="i-status">État</Label>
-          <select id="i-status" className="field" value={f.status} onChange={set('status')}>
-            {Object.entries(STATUS_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <Label htmlFor="i-date">Premier jour</Label>
+          <input id="i-date" type="date" className="field" value={f.dayDate} onChange={set('dayDate')} required />
         </div>
-      </div>
-      <div>
-        <Label htmlFor="i-place">Lieu</Label>
-        <input id="i-place" className="field" value={f.place} onChange={set('place')} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -80,9 +65,9 @@ export function PinForm() {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const res = await changePin({ which, pin })
+    const res = await call(() => changePin({ which, pin }))
     setBusy(false)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     setPin('')
     toast.success(which === 'day' ? 'Code du jour changé : les téléphones de l’équipe doivent se reconnecter' : 'Code coordinateur changé')
   }
@@ -118,9 +103,9 @@ function MoveButtons({ table, id, first, last }: { table: 'specialty' | 'reading
   const [busy, setBusy] = useState(false)
   async function go(dir: -1 | 1) {
     setBusy(true)
-    const res = await move({ table, id, dir })
+    const res = await call(() => move({ table, id, dir }))
     setBusy(false)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     router.refresh()
   }
   const b = 'flex size-10 items-center justify-center rounded-[8px] text-navy-700 transition hover:bg-navy-100 disabled:opacity-30'
@@ -192,19 +177,23 @@ function SpecialtyForm({ initial, onDone }: { initial?: Specialty; onDone: () =>
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy('save')
-    const res = await saveSpecialty({ id: initial?.id, ...f })
+    const res = await call(() => saveSpecialty({ id: initial?.id, ...f }))
     setBusy(null)
-    if (res.status === 'error') return void toast.error(res.message)
-    toast.success('Spécialité enregistrée')
+    if (res === null) return
+    toast.success(
+      typeof res === 'object' && res.moved
+        ? `Salle fermée : ${res.moved} patient${res.moved > 1 ? 's' : ''} en attente renvoyé${res.moved > 1 ? 's' : ''} vers la suite de leur parcours`
+        : 'Spécialité enregistrée',
+    )
     router.refresh()
     onDone()
   }
   async function remove() {
     if (!initial) return
     setBusy('del')
-    const res = await deleteSpecialty({ id: initial.id })
+    const res = await call(() => deleteSpecialty({ id: initial.id }))
     setBusy(null)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     toast.success('Spécialité supprimée')
     router.refresh()
     onDone()
@@ -302,9 +291,9 @@ function ReadingForm({ initial, onDone }: { initial?: ReadingDef; onDone: () => 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy('save')
-    const res = await saveReading({ id: initial?.id, ...f })
+    const res = await call(() => saveReading({ id: initial?.id, ...f }))
     setBusy(null)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     toast.success('Mesure enregistrée')
     router.refresh()
     onDone()
@@ -312,9 +301,9 @@ function ReadingForm({ initial, onDone }: { initial?: ReadingDef; onDone: () => 
   async function remove() {
     if (!initial) return
     setBusy('del')
-    const res = await deleteReading({ id: initial.id })
+    const res = await call(() => deleteReading({ id: initial.id }))
     setBusy(null)
-    if (res.status === 'error') return void toast.error(res.message)
+    if (res === null) return
     toast.success('Mesure supprimée')
     router.refresh()
     onDone()

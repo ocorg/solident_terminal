@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { fail, ok, run } from '@/lib/action'
 import { hashPin, requireSessionAction } from '@/lib/auth'
-import { autoWipeAt, db, getCaravan, tx } from '@/lib/db'
+import { autoWipeAt, db, getCaravan, isClosed, nowIso, settingsChanged, startTooOld, tx } from '@/lib/db'
+import { routeNext } from '@/lib/routing'
 
 // Préparation (coordinator PIN): caravan info, PINs, Wi-Fi, specialties and Zone A readings.
 
@@ -12,10 +13,8 @@ const text = (max: number) => z.string().trim().max(max)
 const refresh = () => revalidatePath('/', 'layout')
 
 const infoSchema = z.object({
-  name: text(120).min(2),
   dayDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  place: text(160),
-  status: z.enum(['preparation', 'en_cours', 'cloturee']),
+  place: text(160).min(2, 'Indiquez le lieu'),
   wifiSsid: text(64),
   wifiPassword: text(64),
 })
@@ -24,13 +23,12 @@ export async function saveInfo(input: z.input<typeof infoSchema>) {
   return run(async () => {
     await requireSessionAction({ coord: true })
     const d = infoSchema.parse(input)
-    const wipe = autoWipeAt(d.dayDate)
-    if (new Date(wipe).getTime() <= Date.now()) return fail('Cette date est passée depuis plus de 2 jours : tout serait effacé tout de suite. Choisissez la date de la caravane.')
-    db()
-      .prepare('UPDATE caravan SET name = ?, day_date = ?, place = ?, status = ?, wifi_ssid = ?, wifi_password = ?, auto_wipe_at = ? WHERE id = 1')
-      .run(d.name, d.dayDate, d.place, d.status, d.wifiSsid, d.wifiPassword, wipe)
+    if (startTooOld(d.dayDate)) return fail('Cette date est passée depuis plus de 2 jours. Choisissez le premier jour de la caravane.')
+    db().prepare('UPDATE caravan SET day_date = ?, place = ?, wifi_ssid = ?, wifi_password = ? WHERE id = 1').run(d.dayDate, d.place, d.wifiSsid, d.wifiPassword)
+    // Open caravan: the safety-net wipe follows the first day. Closed: it stays 48 h after closing.
+    if (!isClosed()) db().prepare('UPDATE caravan SET auto_wipe_at = ? WHERE id = 1').run(autoWipeAt(d.dayDate))
     refresh()
-    return ok(null)
+    return ok(true)
   }, 'Les informations n’ont pas pu être enregistrées.')
 }
 
@@ -49,7 +47,7 @@ export async function changePin(input: z.input<typeof pinSchema>) {
       .run(hashPin(d.pin))
     // A new day PIN logs out every staff phone (not the coordinators).
     if (d.which === 'day') db().prepare('DELETE FROM session WHERE coord = 0').run()
-    return ok(null)
+    return ok(true)
   }, 'Le code n’a pas pu être changé.')
 }
 
@@ -68,18 +66,26 @@ export async function saveSpecialty(input: z.input<typeof specialtySchema>) {
     await requireSessionAction({ coord: true })
     const d = specialtySchema.parse(input)
     if (!getCaravan()) return fail('Aucune caravane configurée.')
-    if (d.id) {
-      db()
-        .prepare('UPDATE specialty SET name = ?, room = ?, form_type = ?, always_last = ?, active = ? WHERE id = ?')
-        .run(d.name, d.room, d.formType, d.alwaysLast ? 1 : 0, d.active ? 1 : 0, d.id)
-    } else {
-      const max = (db().prepare('SELECT COALESCE(MAX(sort), -1) m FROM specialty').get() as { m: number }).m
-      db()
-        .prepare('INSERT INTO specialty (name, room, form_type, always_last, active, sort) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(d.name, d.room, d.formType, d.alwaysLast ? 1 : 0, d.active ? 1 : 0, max + 1)
-    }
+    const moved = tx((t) => {
+      settingsChanged(t)
+      if (!d.id) {
+        const max = (t.prepare('SELECT COALESCE(MAX(sort), -1) m FROM specialty').get() as { m: number }).m
+        t.prepare('INSERT INTO specialty (name, room, form_type, always_last, active, sort) VALUES (?, ?, ?, ?, ?, ?)').run(d.name, d.room, d.formType, d.alwaysLast ? 1 : 0, d.active ? 1 : 0, max + 1)
+        return 0
+      }
+      t.prepare('UPDATE specialty SET name = ?, room = ?, form_type = ?, always_last = ?, active = ? WHERE id = ?').run(d.name, d.room, d.formType, d.alwaysLast ? 1 : 0, d.active ? 1 : 0, d.id)
+      if (d.active) return 0
+      // Room switched off: the people waiting for it go on to their next room (or the exit).
+      // Someone already in consultation there is left to finish.
+      const waiting = t.prepare("SELECT id, patient_id FROM referral WHERE specialty_id = ? AND status = 'en_file'").all(d.id) as { id: number; patient_id: number }[]
+      for (const w of waiting) {
+        t.prepare("UPDATE referral SET status = 'annule', done_at = ? WHERE id = ?").run(nowIso(), w.id)
+        routeNext(t, w.patient_id)
+      }
+      return waiting.length
+    })
     refresh()
-    return ok(null)
+    return ok({ moved })
   }, 'La spécialité n’a pas pu être enregistrée.')
 }
 
@@ -90,11 +96,12 @@ export async function deleteSpecialty(input: { id: number }) {
     const used = db().prepare('SELECT COUNT(*) n FROM referral WHERE specialty_id = ?').get(id) as { n: number }
     if (used.n > 0) return fail('Des patients sont orientés vers cette spécialité : désactivez-la plutôt.')
     tx((t) => {
+      settingsChanged(t)
       t.prepare('UPDATE session SET specialty_id = NULL, station = NULL WHERE specialty_id = ?').run(id)
       t.prepare('DELETE FROM specialty WHERE id = ?').run(id)
     })
     refresh()
-    return ok(null)
+    return ok(true)
   }, 'La spécialité n’a pas pu être supprimée.')
 }
 
@@ -111,14 +118,17 @@ export async function saveReading(input: z.input<typeof readingSchema>) {
   return run(async () => {
     await requireSessionAction({ coord: true })
     const d = readingSchema.parse(input)
-    if (d.id) {
-      db().prepare('UPDATE reading_def SET label = ?, unit = ?, kind = ?, active = ? WHERE id = ?').run(d.label, d.unit, d.kind, d.active ? 1 : 0, d.id)
-    } else {
-      const max = (db().prepare('SELECT COALESCE(MAX(sort), -1) m FROM reading_def').get() as { m: number }).m
-      db().prepare('INSERT INTO reading_def (label, unit, kind, active, sort) VALUES (?, ?, ?, ?, ?)').run(d.label, d.unit, d.kind, d.active ? 1 : 0, max + 1)
-    }
+    tx((t) => {
+      settingsChanged(t)
+      if (d.id) {
+        t.prepare('UPDATE reading_def SET label = ?, unit = ?, kind = ?, active = ? WHERE id = ?').run(d.label, d.unit, d.kind, d.active ? 1 : 0, d.id)
+      } else {
+        const max = (t.prepare('SELECT COALESCE(MAX(sort), -1) m FROM reading_def').get() as { m: number }).m
+        t.prepare('INSERT INTO reading_def (label, unit, kind, active, sort) VALUES (?, ?, ?, ?, ?)').run(d.label, d.unit, d.kind, d.active ? 1 : 0, max + 1)
+      }
+    })
     refresh()
-    return ok(null)
+    return ok(true)
   }, 'La mesure n’a pas pu être enregistrée.')
 }
 
@@ -128,9 +138,12 @@ export async function deleteReading(input: { id: number }) {
     const id = z.number().int().positive().parse(input.id)
     const used = db().prepare('SELECT COUNT(*) n FROM area_a_visit').get() as { n: number }
     if (used.n > 0) return fail('Des mesures ont déjà été saisies : désactivez-la plutôt.')
-    db().prepare('DELETE FROM reading_def WHERE id = ?').run(id)
+    tx((t) => {
+      settingsChanged(t)
+      t.prepare('DELETE FROM reading_def WHERE id = ?').run(id)
+    })
     refresh()
-    return ok(null)
+    return ok(true)
   }, 'La mesure n’a pas pu être supprimée.')
 }
 
@@ -140,6 +153,7 @@ export async function move(input: { table: 'specialty' | 'reading_def'; id: numb
     await requireSessionAction({ coord: true })
     const d = z.object({ table: z.enum(['specialty', 'reading_def']), id: z.number().int().positive(), dir: z.union([z.literal(-1), z.literal(1)]) }).parse(input)
     tx((t) => {
+      settingsChanged(t)
       const rows = t.prepare(`SELECT id FROM ${d.table} ORDER BY sort, id`).all() as { id: number }[]
       const i = rows.findIndex((r) => r.id === d.id)
       const j = i + d.dir
@@ -149,6 +163,6 @@ export async function move(input: { table: 'specialty' | 'reading_def'; id: numb
       rows.forEach((r, k) => u.run(k, r.id))
     })
     refresh()
-    return ok(null)
+    return ok(true)
   }, 'L’ordre n’a pas pu être changé.')
 }

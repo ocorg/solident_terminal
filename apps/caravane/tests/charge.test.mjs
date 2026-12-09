@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module'
 import { execSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,13 +14,17 @@ import { DatabaseSync } from 'node:sqlite'
 const require = createRequire(new URL('../../../tools/qa/package.json', import.meta.url))
 const { chromium } = require('playwright-core')
 const HERE = path.join(os.tmpdir(), 'caravane-tests', 'charge')
-const BUNDLE = fileURLToPath(new URL('../dist/caravane-portable', import.meta.url))
+const BUNDLE = fileURLToPath(new URL('../dist/Caravane-Solident', import.meta.url))
 const DATA = path.join(HERE, 'data')
+// The laptop's own browser: opened with the secret key the launcher uses (data/ordinateur.key).
+const laptopUrl = () => `/ordinateur?cle=${readFileSync(path.join(DATA, 'ordinateur.key'), 'utf8').trim()}`
 const PORT = 8095
 const SECONDS = Number(process.env.DUREE) || 120
 rmSync(DATA, { recursive: true, force: true })
 mkdirSync(DATA, { recursive: true })
-const ip = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+const ip = Object.values(os.networkInterfaces())
+  .flat()
+  .find((i) => i && i.family === 'IPv4' && !i.internal)?.address
 const server = spawn(path.join(BUNDLE, 'node/node.exe'), ['server.js'], {
   cwd: path.join(BUNDLE, 'app/apps/caravane'),
   env: { ...process.env, PORT: String(PORT), HOSTNAME: '0.0.0.0', CARAVANE_DATA_DIR: DATA, NODE_ENV: 'production', CARAVANE_DEMO_PATIENTS: '1000', CARAVANE_DEMO_LIST: '1500' },
@@ -49,7 +53,7 @@ const check = (name, okv, extra = '') => {
 try {
   // demo caravan with 1000 patients (button on the laptop)
   const lap = await (await browser.newContext({ baseURL: `http://localhost:${PORT}` })).newPage()
-  await lap.goto('/accueil')
+  await lap.goto(laptopUrl())
   let t0 = Date.now()
   await lap.getByRole('button', { name: 'Lancer la démonstration' }).click()
   await lap.waitForSelector('text=/Sur les téléphones/', { timeout: 60000 })
@@ -59,7 +63,10 @@ try {
   check('demo with 1000 patients and 1500 list entries', counts.p === 1000 && counts.e === 1500)
 
   // 30 virtual phones (sessions written straight into the database)
-  const specs = d.prepare('SELECT id FROM specialty ORDER BY sort').all().map((s) => s.id)
+  const specs = d
+    .prepare('SELECT id FROM specialty ORDER BY sort')
+    .all()
+    .map((s) => s.id)
   const plan = [
     ...Array(4).fill(['inscription']),
     ...Array(4).fill(['zone_a']),
@@ -72,7 +79,16 @@ try {
   const phones = plan.map(([station, sid]) => {
     const token = randomBytes(24).toString('hex')
     d.prepare('INSERT INTO session (token, coord, station, specialty_id, label) VALUES (?, ?, ?, ?, ?)').run(token, station === 'coordination' ? 1 : 0, station, sid ?? null, 'charge')
-    const q = station === 'zone_a' ? '/api/file?kind=zone_a' : station === 'specialite' ? `/api/file?kind=salle&id=${sid}` : station === 'coordination' ? '/api/coord?' : station === 'inscription' || station === 'orientation' ? null : '/api/file?kind=liste'
+    const q =
+      station === 'zone_a'
+        ? '/api/file?kind=zone_a'
+        : station === 'specialite'
+          ? `/api/file?kind=salle&id=${sid}`
+          : station === 'coordination'
+            ? '/api/coord?'
+            : station === 'inscription' || station === 'orientation'
+              ? null
+              : '/api/file?kind=liste'
     return { token, station, q, rev: '' }
   })
   d.close()
@@ -145,7 +161,10 @@ try {
         await ins.fill('#i-age', '40')
         await timed(act.inscription, async () => {
           await ins.getByRole('button', { name: 'Inscrire' }).click()
-          await ins.getByRole('button', { name: /Inscription suivante|Personne différente/ }).first().waitFor({ timeout: 15000 })
+          await ins
+            .getByRole('button', { name: /Inscription suivante|Personne différente/ })
+            .first()
+            .waitFor({ timeout: 15000 })
         })
         const diff = ins.getByRole('button', { name: /Personne différente/ })
         if (await diff.isVisible()) await diff.click()
@@ -155,7 +174,10 @@ try {
     })(),
     (async () => {
       while (!stop) {
-        await za.getByRole('button', { name: /Appeler le suivant|Patient suivant/ }).first().click()
+        await za
+          .getByRole('button', { name: /Appeler le suivant|Patient suivant/ })
+          .first()
+          .click()
         await za.waitForSelector('#za-complaint', { timeout: 15000 })
         await za.getByRole('button', { name: /^Dentisterie/ }).click()
         await timed(act.zoneA, async () => {
@@ -169,7 +191,10 @@ try {
       await den.waitForSelector('text=/Appeler le suivant/', { timeout: 15000 })
       while (!stop) {
         await timed(act.dentiste, async () => {
-          await den.getByRole('button', { name: /Appeler le suivant|Patient suivant/ }).first().click()
+          await den
+            .getByRole('button', { name: /Appeler le suivant|Patient suivant/ })
+            .first()
+            .click()
           await den.waitForSelector('#sp-note', { timeout: 15000 })
         })
         await den.getByRole('button', { name: 'Détartrage' }).click()
@@ -209,7 +234,10 @@ try {
 
   console.log(`\n${SECONDS} s · 30 polling phones + 4 working phones · ${requests} requests (${Math.round(requests / elapsed)}/s), ${full} full answers, ${errors} errors`)
   console.log(`Laptop: CPU ${cpu.toFixed(1)} % of one core on average, memory ${ram} MB (${os.cpus().length} cores, ${os.cpus()[0]?.model.trim()})`)
-  const row = (name, xs) => console.log(`  ${name.padEnd(30)} n=${String(xs.length).padStart(5)}  médiane ${String(pct(xs, 50)).padStart(4)} ms  p95 ${String(pct(xs, 95)).padStart(4)} ms  max ${String(Math.max(0, ...xs)).padStart(5)} ms`)
+  const row = (name, xs) =>
+    console.log(
+      `  ${name.padEnd(30)} n=${String(xs.length).padStart(5)}  médiane ${String(pct(xs, 50)).padStart(4)} ms  p95 ${String(pct(xs, 95)).padStart(4)} ms  max ${String(Math.max(0, ...xs)).padStart(5)} ms`,
+    )
   row('ping (connexion)', lat.ping)
   row('file d’attente (polling)', lat.queue)
   row('tableau coordination', lat.coord)
@@ -221,7 +249,10 @@ try {
 
   check('no request failed', errors === 0, String(errors))
   check('polling: 95 % of answers under 300 ms', pct(lat.queue, 95) < 300 && pct(lat.ping, 95) < 300)
-  check('phone actions: 95 % under 1.5 s', ['inscription', 'zoneA', 'dentiste', 'sortie', 'recherche'].every((k) => act[k].length > 0 && pct(act[k], 95) < 1500))
+  check(
+    'phone actions: 95 % under 1.5 s',
+    ['inscription', 'zoneA', 'dentiste', 'sortie', 'recherche'].every((k) => act[k].length > 0 && pct(act[k], 95) < 1500),
+  )
   check('laptop CPU below 50 % of one core', cpu < 50, `${cpu.toFixed(1)} %`)
 } catch (e) {
   console.log('ERROR', e.message)

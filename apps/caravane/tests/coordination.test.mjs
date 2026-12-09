@@ -1,7 +1,7 @@
 // P4 end-to-end check: Coordination board, basket undo, anonymous export, wipe, auto-wipe.
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,12 +11,17 @@ const require = createRequire(new URL('../../../tools/qa/package.json', import.m
 const { chromium } = require('playwright-core')
 
 const HERE = path.join(os.tmpdir(), 'caravane-tests', 'coordination') // test database, screenshots, PDFs
-const BUNDLE = fileURLToPath(new URL('../dist/caravane-portable', import.meta.url))
+const BUNDLE = fileURLToPath(new URL('../dist/Caravane-Solident', import.meta.url))
 const DATA = path.join(HERE, 'data')
+const dayISO = (offset = 0) => new Date(Date.now() + offset * 86400_000).toLocaleDateString('sv-SE') // YYYY-MM-DD, laptop time
+// The laptop's own browser: opened with the secret key the launcher uses (data/ordinateur.key).
+const laptopUrl = () => `/ordinateur?cle=${readFileSync(path.join(DATA, 'ordinateur.key'), 'utf8').trim()}`
 const PORT = 8092
 rmSync(DATA, { recursive: true, force: true })
 mkdirSync(DATA, { recursive: true })
-const ip = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+const ip = Object.values(os.networkInterfaces())
+  .flat()
+  .find((i) => i && i.family === 'IPv4' && !i.internal)?.address
 const server = spawn(path.join(BUNDLE, 'node/node.exe'), ['server.js'], {
   cwd: path.join(BUNDLE, 'app/apps/caravane'),
   env: { ...process.env, PORT: String(PORT), HOSTNAME: '0.0.0.0', CARAVANE_DATA_DIR: DATA, NODE_ENV: 'production' },
@@ -71,9 +76,9 @@ async function phone(station, opts = {}) {
   await p.waitForURL(opts.coord ? '**/coordination' : '**/poste')
   return p
 }
-async function setup(lap, date = '2026-12-09') {
-  await lap.goto('/accueil')
-  await lap.fill('#s-name', 'Caravane test P4')
+async function setup(lap, date = dayISO()) {
+  await lap.goto(laptopUrl())
+  await lap.fill('#s-place', 'Douar Test, Ksar El Kébir')
   await lap.fill('#s-date', date)
   await lap.fill('#s-day', '1234')
   await lap.fill('#s-coord', '987654')
@@ -86,12 +91,12 @@ const CINS = ['AA111', 'BB222', 'CC333', '', '', '', '', '', '', 'JJ999']
 try {
   const lap = await (await ctx(`http://localhost:${PORT}`, false)).newPage()
   // a date already past its auto-wipe is refused
-  await setup(lap, '2026-12-01')
+  await setup(lap, dayISO(-8))
   await lap.waitForSelector('text=/Cette date est passée/', { timeout: 10000 })
   check('setup refuses a date that would be wiped at once', true)
-  await lap.fill('#s-date', '2026-12-09')
+  await lap.fill('#s-date', dayISO())
   await lap.click('button:has-text("Créer la caravane")')
-  await lap.waitForSelector('#s-name', { state: 'detached', timeout: 15000 })
+  await lap.waitForSelector('#s-place', { state: 'detached', timeout: 15000 })
   check('setup done', true)
 
   // 10 registrations at the same moment from 10 phones
@@ -114,7 +119,10 @@ try {
   const za = await phone('Zone A')
   await za.waitForSelector('text=/Appeler le suivant/')
   for (let i = 0; i < 9; i++) {
-    await za.getByRole('button', { name: /Appeler le suivant|Patient suivant/ }).first().click()
+    await za
+      .getByRole('button', { name: /Appeler le suivant|Patient suivant/ })
+      .first()
+      .click()
     await za.waitForSelector('#za-complaint')
     const n = Number(await za.locator('span.bg-navy-700.font-heading').first().textContent())
     if (n <= 7) await za.getByRole('button', { name: /^Dentisterie/ }).click()
@@ -137,7 +145,11 @@ try {
 
   // list + baskets: patient n°8 eligible by CIN
   const li = await phone('Saisie liste')
-  for (const [n, c] of [['Hamza Sqalli', ''], ['Laila Chraibi', ''], ['Brahim Fassi', 'BB222']]) {
+  for (const [n, c] of [
+    ['Hamza Sqalli', ''],
+    ['Laila Chraibi', ''],
+    ['Brahim Fassi', 'BB222'],
+  ]) {
     await li.fill('#l-name', n)
     await li.fill('#l-cin', c)
     await li.getByRole('button', { name: 'Ajouter à la liste' }).click()
@@ -173,7 +185,11 @@ try {
   await co.reload()
   await co.waitForSelector('text=Files d’attente')
   const stuck = co.locator('section', { hasText: 'Attendent depuis longtemps' })
-  check('patient waiting 70 min appears in "Attendent depuis longtemps"', (await stuck.getByText('Attente Zone A').isVisible()) && (await stuck.textContent()).includes(String(waitingNo)), await stuck.textContent())
+  check(
+    'patient waiting 70 min appears in "Attendent depuis longtemps"',
+    (await stuck.getByText('Attente Zone A').isVisible()) && (await stuck.textContent()).includes(String(waitingNo)),
+    await stuck.textContent(),
+  )
   check('Zone A becomes a bottleneck (oldest ≥ 40 min)', await co.locator('tr', { hasText: 'Zone A' }).getByText('Goulot').isVisible())
 
   // live update without reload
@@ -219,25 +235,29 @@ try {
 
   // ── wipe
   await co.fill('#wipe', 'effacer')
-  await co.getByRole('button', { name: 'Effacer la journée' }).click()
+  await co.getByRole('button', { name: 'Effacer les données' }).click()
   await co.waitForURL((u) => /connexion|accueil/.test(String(u)), { timeout: 15000 })
   const counts = ['patient', 'eligibility', 'referral', 'session', 'caravan', 'area_a_visit', 'specialist_note'].map((t) => sql(`SELECT COUNT(*) n FROM ${t}`)[0].n)
-  check('wipe leaves an empty database', counts.every((n) => n === 0), counts.join(','))
+  check(
+    'wipe leaves an empty database',
+    counts.every((n) => n === 0),
+    counts.join(','),
+  )
   await draftPhone.waitForTimeout(4500)
   const drafts = await draftPhone.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('caravane:draft:')))
   check('phones erase their saved drafts after the wipe', drafts.length === 0, drafts.join(','))
   await lap.goto('/accueil')
-  check('laptop is back to the setup screen', await lap.locator('#s-name').isVisible())
+  check('laptop is back to the setup screen', await lap.locator('#s-place').isVisible())
 
   // ── auto-wipe: new caravan, wipe date moved to the past, next use erases everything
-  await setup(lap, '2026-12-09')
-  await lap.waitForSelector('#s-name', { state: 'detached', timeout: 15000 })
+  await setup(lap)
+  await lap.waitForSelector('#s-place', { state: 'detached', timeout: 15000 })
   sql("INSERT INTO patient (number, full_name, name_norm, name_key) VALUES (1, 'Test Auto', 'auto test', 'tst')")
   sql("UPDATE caravan SET auto_wipe_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 minutes')")
   await lap.waitForTimeout(16000)
   await lap.goto('/accueil')
   const left = sql('SELECT COUNT(*) n FROM patient')[0].n + sql('SELECT COUNT(*) n FROM caravan')[0].n
-  check('auto-wipe erases everything once the date has passed', left === 0 && (await lap.locator('#s-name').isVisible()), `rows left: ${left}`)
+  check('auto-wipe erases everything once the date has passed', left === 0 && (await lap.locator('#s-place').isVisible()), `rows left: ${left}`)
   check('auto-wipe is logged on the laptop', /Effacement automatique/.test(serverLog))
 
   check('no external requests', external.size === 0, [...external].join(' '))

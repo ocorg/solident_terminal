@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Btn } from '@/components/ui'
+import { LEAVE_REASONS } from '@/lib/defaults'
 import { call, newKey, PatientHeader, PatientSearch, useQueue } from '@/components/station-kit'
 import type { Candidate } from '@/lib/eligibility'
 import { findPatients } from './actions'
@@ -10,7 +11,7 @@ import type { ListeTotals } from './eligibilite'
 import { exitCheck, findEligible, giveBasket, type ExitInfo } from './liste-actions'
 
 const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '')
-const REASONS = ['Parti avant la fin', 'Ne veut pas attendre', 'Malaise / urgence', 'Autre']
+const REASONS = LEAVE_REASONS
 
 type Given = { name: string; at: string; number: number | null }
 
@@ -118,11 +119,22 @@ function PatientExit({ info, onGiven, onBack, onRefresh }: { info: ExitInfo; onG
         <>
           <p className="pt-1 text-xs font-bold uppercase tracking-wide text-ink-600">Liste d’éligibilité</p>
           {list.length === 0 ? (
-            <Banner tone="muted" title="Pas dans la liste d’éligibilité" text="Aucun nom proche, aucun CIN identique. Pas de bon pour cette personne (sauf erreur de saisie : chercher autrement ci-dessous)." />
+            <Banner
+              tone="muted"
+              title="Pas dans la liste d’éligibilité"
+              text="Aucun nom proche, aucun CIN identique. Pas de bon pour cette personne (sauf erreur de saisie : chercher autrement ci-dessous)."
+            />
           ) : (
             <ul className="space-y-2">
               {list.map((c) => (
-                <CandidateCard key={c.id} c={c} patientId={p.id} needReason={!info.complete && p.status !== 'parti'} onGiven={(at) => onGiven({ name: c.full_name, at, number: p.number })} onTaken={onRefresh} />
+                <CandidateCard
+                  key={c.id}
+                  c={c}
+                  patientId={p.id}
+                  needReason={!info.complete && p.status !== 'parti'}
+                  onGiven={(at) => onGiven({ name: c.full_name, at, number: p.number })}
+                  onTaken={onRefresh}
+                />
               ))}
             </ul>
           )}
@@ -176,7 +188,15 @@ function ListSearch({ onResults }: { onResults: (r: Candidate[]) => void }) {
         if (r) onResults(r)
       }}
     >
-      <input className="field flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou CIN" aria-label="Chercher dans la liste d’éligibilité" autoComplete="off" enterKeyHint="search" />
+      <input
+        className="field flex-1"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Nom ou CIN"
+        aria-label="Chercher dans la liste d’éligibilité"
+        autoComplete="off"
+        enterKeyHint="search"
+      />
       <Btn type="submit" variant="secondary" size="lg" busy={busy}>
         Chercher
       </Btn>
@@ -192,7 +212,7 @@ const MATCH: Record<Candidate['match'], { label: string; cls: string }> = {
 
 function CandidateCard({ c, patientId, needReason, onGiven, onTaken }: { c: Candidate; patientId: number | null; needReason: boolean; onGiven: (at: string) => void; onTaken: () => void }) {
   const [confirm, setConfirm] = useState(false)
-  const [reason, setReason] = useState(REASONS[0]!)
+  const [reason, setReason] = useState<string>(REASONS[0])
   const [busy, setBusy] = useState(false)
   // One key per hand-over: a retry after a Wi-Fi cut is recognised by the server.
   const [key] = useState(newKey)
@@ -264,7 +284,12 @@ function CandidateCard({ c, patientId, needReason, onGiven, onTaken }: { c: Cand
 }
 
 function Banner({ tone, title, text }: { tone: 'success' | 'gold' | 'danger' | 'muted'; title: string; text?: string }) {
-  const cls = { success: 'bg-success text-white', gold: 'bg-gold-100 text-navy-900 border-s-4 border-gold-500', danger: 'bg-danger text-white', muted: 'bg-white text-navy-900 border-s-4 border-ink-600' }[tone]
+  const cls = {
+    success: 'bg-success text-white',
+    gold: 'bg-gold-100 text-navy-900 border-s-4 border-gold-500',
+    danger: 'bg-danger text-white',
+    muted: 'bg-white text-navy-900 border-s-4 border-ink-600',
+  }[tone]
   return (
     <div className={`rounded-[14px] p-4 ${cls}`} role="status">
       <p className="font-heading text-xl font-bold">{title}</p>

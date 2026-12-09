@@ -1,23 +1,36 @@
 # Caravane Solident : demarre le serveur local et ouvre l'ecran d'accueil.
-# Lance par start-caravane.bat (double-clic). Ne pas fermer la fenetre pendant la journee.
+# Lance par Demarrer-Caravane-Solident.bat (double-clic). Ne pas fermer la fenetre pendant la journee.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $port = 8080
 $node = Join-Path $root 'node\node.exe'
 $server = Join-Path $root 'app\apps\caravane\server.js'
 $data = Join-Path $root 'data'
+$keyFile = Join-Path $data 'ordinateur.key'
+
+# Ouvre l'accueil en marquant ce navigateur comme "l'ordinateur" (cle secrete lue dans data, jamais vue par les telephones).
+function Open-Accueil {
+  $key = if (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim() } else { '' }
+  Start-Process "http://localhost:$port/ordinateur?cle=$key"
+}
 
 Write-Host ''
 Write-Host '  CARAVANE SOLIDENT' -ForegroundColor Yellow
 Write-Host '  Ne fermez pas cette fenetre pendant la journee.' -ForegroundColor Yellow
 Write-Host ''
 
-# 1. Port deja utilise ? (une autre fenetre de la caravane est peut-etre deja ouverte)
+# 1. Port deja utilise ? Soit la caravane tourne deja (autre fenetre), soit un autre programme le prend.
 $busy = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
 if ($busy) {
-  Write-Host "  Le port $port est deja utilise : la caravane tourne peut-etre deja. Ouverture de l'accueil." -ForegroundColor Cyan
-  Start-Process "http://localhost:$port/accueil"
-  exit 0
+  $ours = $false
+  try { $ours = (Invoke-WebRequest "http://localhost:$port/api/ping" -UseBasicParsing -TimeoutSec 3).Content -match 'dayId' } catch {}
+  if ($ours) {
+    Write-Host "  La Caravane Solident tourne deja (une autre fenetre noire est ouverte). Ouverture de l'accueil." -ForegroundColor Cyan
+    Open-Accueil
+    exit 0
+  }
+  Write-Host "  Le port $port est pris par un autre programme. Fermez-le (ou redemarrez l'ordinateur), puis relancez." -ForegroundColor Red
+  exit 1
 }
 
 # 2. Pare-feu : autoriser les telephones a joindre l'ordinateur (une seule fois, demande une autorisation Windows).
@@ -55,7 +68,7 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 if ($ready) {
   Write-Host "  Pret. Ecran d'accueil : http://localhost:$port/accueil" -ForegroundColor Green
-  Start-Process "http://localhost:$port/accueil"
+  Open-Accueil
 } else {
   Write-Host '  Le serveur ne repond pas. Lisez les messages ci-dessus.' -ForegroundColor Red
 }

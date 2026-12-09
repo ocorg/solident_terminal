@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Btn, Label } from '@/components/ui'
-import { call, DestinationPanel, LeaveRoute, Loading, PatientHeader, PatientSearch, useDraft, useQueue } from '@/components/station-kit'
+import { call, DestinationPanel, LeaveRoute, Loading, PatientHeader, PatientSearch, TakeOver, useDraft, useQueue } from '@/components/station-kit'
 import type { PatientCard } from '@/lib/patients'
 import type { Destination } from '@/lib/routing'
-import { findPatients, getCard, leaveRoute, zoneACall, zoneARelease, zoneASave } from './actions'
+import { findPatients, getCard, leaveRoute, zoneAAbsent, zoneACall, zoneARelease, zoneASave } from './actions'
 
 type ReadingDef = { id: number; label: string; unit: string; kind: 'number' | 'text' | 'pair' }
 type Spec = { id: number; name: string; room: string; alwaysLast: boolean }
-type Queue = { count: number; inZone: number; next: number[]; mine: number | null }
+type Queue = { count: number; inZone: number; next: { number: number; absences: number }[]; mine: number | null }
 type Form = { readings: Record<string, string>; complaint: string; note: string; specialtyIds: number[]; none: boolean }
 const EMPTY: Form = { readings: {}, complaint: '', note: '', specialtyIds: [], none: false }
 
@@ -19,6 +19,7 @@ export function ZoneA({ readings, specialties }: { readings: ReadingDef[]; speci
   const [card, setCard] = useState<PatientCard | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [dest, setDest] = useState<{ d: Destination; number: number } | null>(null)
+  const [take, setTake] = useState<{ id: number; number: number } | null>(null)
 
   const load = useCallback(async (patientId: number) => {
     const c = await call(() => getCard({ patientId }))
@@ -35,11 +36,13 @@ export function ZoneA({ readings, specialties }: { readings: ReadingDef[]; speci
     if (q.mine) void load(q.mine)
   }, [q, load])
 
-  async function callNext(patientId?: number) {
+  async function callNext(patientId?: number, number?: number, takeOver = false) {
     setBusy('call')
-    const r = await call(() => zoneACall({ patientId: patientId ?? null }))
+    const r = await call(() => zoneACall({ patientId: patientId ?? null, takeOver }))
     setBusy(null)
     if (!r) return
+    if ('busy' in r) return setTake(patientId && number ? { id: patientId, number } : null)
+    setTake(null)
     setDest(null)
     await load(r.patientId)
     void refresh()
@@ -54,7 +57,7 @@ export function ZoneA({ readings, specialties }: { readings: ReadingDef[]; speci
           setDest(null)
           void callNext()
         }}
-        nextLabel={q && q.count > 0 ? `Patient suivant (n° ${q.next[0]})` : 'Patient suivant'}
+        nextLabel={q && q.count > 0 ? `Patient suivant (n° ${q.next[0]?.number})` : 'Patient suivant'}
       />
     )
 
@@ -80,11 +83,12 @@ export function ZoneA({ readings, specialties }: { readings: ReadingDef[]; speci
     <div className="space-y-5">
       <QueueBoard count={q?.count} next={q?.next} extra={q ? `${q.inZone} en consultation en Zone A` : undefined} />
       <Btn variant="primary" size="xl" className="w-full" busy={busy === 'call'} disabled={!q || q.count === 0} onClick={() => callNext()}>
-        {q && q.count > 0 ? `Appeler le suivant · n° ${q.next[0]}` : 'Personne en attente'}
+        {q && q.count > 0 ? `Appeler le suivant · n° ${q.next[0]?.number}` : 'Personne en attente'}
       </Btn>
       <div className="card space-y-2 p-4">
         <p className="text-sm font-bold">Appeler un patient précis</p>
-        <PatientSearch search={(text) => findPatients({ q: text })} onPick={(p) => void callNext(p.id)} />
+        <PatientSearch search={(text) => findPatients({ q: text })} onPick={(p) => void callNext(p.id, p.number)} />
+        {take && <TakeOver number={take.number} busy={busy === 'call'} onCancel={() => setTake(null)} onConfirm={() => void callNext(take.id, take.number, true)} />}
       </div>
     </div>
   )
@@ -104,7 +108,11 @@ export function QueueBoard({ count, next, extra }: { count?: number; next?: (num
             const num = typeof n === 'number' ? n : n.number
             const abs = typeof n === 'number' ? 0 : n.absences
             return (
-              <span key={num} className={`rounded-[6px] px-2 py-0.5 font-heading text-sm font-bold tabular-nums ${abs ? 'bg-gold-100 text-gold-700' : 'bg-navy-100 text-navy-700'}`} title={abs ? `${abs} absence(s)` : undefined}>
+              <span
+                key={num}
+                className={`rounded-[6px] px-2 py-0.5 font-heading text-sm font-bold tabular-nums ${abs ? 'bg-gold-100 text-gold-700' : 'bg-navy-100 text-navy-700'}`}
+                title={abs ? `${abs} absence(s)` : undefined}
+              >
                 {num}
               </span>
             )
@@ -116,7 +124,19 @@ export function QueueBoard({ count, next, extra }: { count?: number; next?: (num
   )
 }
 
-function ZoneAForm({ card, readings, specialties, onSaved, onReleased }: { card: PatientCard; readings: ReadingDef[]; specialties: Spec[]; onSaved: (d: Destination) => void; onReleased: () => void }) {
+function ZoneAForm({
+  card,
+  readings,
+  specialties,
+  onSaved,
+  onReleased,
+}: {
+  card: PatientCard
+  readings: ReadingDef[]
+  specialties: Spec[]
+  onSaved: (d: Destination) => void
+  onReleased: () => void
+}) {
   const [f, setF, clear] = useDraft<Form>(`zoneA:${card.patient.id}`, EMPTY)
   const [busy, setBusy] = useState<string | null>(null)
   const setReading = (id: number, v: string) => setF((x) => ({ ...x, readings: { ...x.readings, [id]: v } }))
@@ -221,6 +241,21 @@ function ZoneAForm({ card, readings, specialties, onSaved, onReleased }: { card:
             }}
           >
             Remettre en attente
+          </Btn>
+          <Btn
+            variant="quiet"
+            size="sm"
+            busy={busy === 'absent'}
+            onClick={async () => {
+              setBusy('absent')
+              const r = await call(() => zoneAAbsent({ patientId: card.patient.id }))
+              setBusy(null)
+              if (r === null) return
+              toast.success(`N° ${card.patient.number} absent : remis en fin de file`)
+              onReleased()
+            }}
+          >
+            Absent
           </Btn>
           <LeaveRoute
             onLeave={async (reason) => {
