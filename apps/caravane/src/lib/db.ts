@@ -142,7 +142,9 @@ const g = globalThis as unknown as G
 function open(): DatabaseSync {
   fs.mkdirSync(DATA_DIR, { recursive: true })
   const db = new DatabaseSync(DB_FILE)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
+  // WAL + synchronous NORMAL (SQLite's advice for WAL): never corrupts, an app crash loses nothing,
+  // only a power cut can lose the last instant; FULL would flush the disk on every write.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
   db.exec(SCHEMA)
   // Columns added after phase 1 (databases created before keep working).
   const cols = (db.prepare('PRAGMA table_info(patient)').all() as { name: string }[]).map((c) => c.name)

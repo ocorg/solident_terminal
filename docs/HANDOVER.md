@@ -13,6 +13,7 @@
 | Guide for the board (French, with screenshots) | Claude Doc "Solident — Guide du site et de l'espace membres": https://claude.ai/artifact/RP4EHJBDsPuSfQDF1jxxQw (content as of 28 Sep: does not yet cover the PWA, phone notifications or the 29 Sep redesign) |
 | Presentation for the board (French, 17 slides) | https://claude.ai/artifact/1X7UJrXgxKCxeqVfCeZiZ6 |
 | Exports the owner downloaded | `C:\Users\OCDesign\Downloads\Solident - Guide du site et de l'espace membres.(docx/pdf)`, `Solident - Présentation du nouveau site.pdf` |
+| Caravane day app (offline, laptop + router + phones) | `apps/caravane`; portable folder from `pnpm bundle:caravane` → `apps/caravane/dist/caravane-portable`; field guide `apps/caravane/GUIDE-JOUR-J.md` |
 | Original logo (1558 px, white background) | `C:\Users\OCDesign\Downloads\Logo Solident.png`. App icons and `public/brand/*` were made from it |
 
 Both artifacts are private until the owner shares them from their Share menu.
@@ -31,6 +32,7 @@ Both artifacts are private until the owner shares them from their Share menu.
 
 | Date | Decision |
 | --- | --- |
+| 9 Dec | **Caravane day app P6 done**: demo button on the laptop's setup screen (300 fake patients, PINs 1234 / 123456), 96 automated checks + load test (1000 patients, 30 phones: 0 errors, p95 ≤ 300 ms, 28 % of one core) in `apps/caravane/tests` (`pnpm test:caravane`), French field guide `apps/caravane/GUIDE-JOUR-J.md` (also copied into the portable folder). The load test found a real slowdown (a disk flush on every phone request) and it was fixed. **App ready; only the owner's real-device test is left** |
 | 8 Dec | **Caravane day app** started (`apps/caravane`, offline laptop + router + phones, see CLAUDE.md). P0 review and P1 (setup, PINs, stations, Préparation, portable folder) done. P2 (Inscription, Zone A, specialty rooms, Orientation) and P3 (eligibility list typed from several phones + CSV import, Sortie with the basket voucher, basket-only) P4 (Coordination board, anonymous export + printable summary, wipe, auto-wipe 48 h) and P5 (paper kit `/imprimer`) done and tested with simulated phones; waiting for the owner's test |
 | 10 Nov | **Project woken up** at the owner's request: `HIBERNATE` removed from Vercel Production and redeployed. `HIBERNATE_KEY` / `HIBERNATE_NOTIFY_EMAIL` kept (unused) so it can sleep again in one step. Re-enable the cron-job.org digest job if it was paused |
 | 30 Oct | **Project put in hibernation** by the owner (no answer from the association about its future; protects his Vercel quota). Every link shows the "Projet en veille" page with a "Ping le projet" button that e-mails him. Data kept; owner has a private link. How to wake it: `CLAUDE.md` → Hibernation mode |
@@ -61,6 +63,7 @@ Both artifacts are private until the owner shares them from their Share menu.
 - [ ] Content: board photos, 22 partner logos, sponsoring dossier PDF, caravan photos + "En chiffres" (photos matter most for the new design), AR/EN proofreading, GPS coordinates of the Al Mussaly caravan
 - [ ] Share the guide doc and the presentation with the board
 - [ ] Rotate R2 + Pusher keys before a public launch (they were once pasted in chat). He said "forget it" on 27 Sep, so remind him only before a real launch
+- [ ] **Caravane app real-device test**: laptop + the caravan's router + at least one Android and one iPhone, at the real distance between rooms. Follow `apps/caravane/GUIDE-JOUR-J.md` §2 (demo button), and do the router's DHCP reservation. Then re-run `pnpm test:caravane` on that laptop if it is not this one
 - [x] Cron: `CRON_SECRET` is set and the cron-job.org digest job runs every 15 min (verified 27 Sep)
 
 ### Inventory follow-ups

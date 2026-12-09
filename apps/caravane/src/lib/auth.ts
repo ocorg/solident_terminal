@@ -64,6 +64,8 @@ export async function createSession(coord: boolean) {
   return token
 }
 
+const seen = new Map<string, number>()
+
 export async function getSession(): Promise<Session | null> {
   const token = (await cookies()).get(COOKIE)?.value
   if (!token) return null
@@ -71,7 +73,13 @@ export async function getSession(): Promise<Session | null> {
     | { token: string; coord: number; station: Station | null; specialty_id: number | null; label: string }
     | undefined
   if (!row) return null
-  db().prepare("UPDATE session SET last_seen = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token = ?").run(token)
+  // "Connected phones" only needs to know who was seen in the last 30 s: one write per phone
+  // every 15 s instead of one per request (each write is a disk flush on the server's only thread).
+  const now = Date.now()
+  if (now - (seen.get(token) ?? 0) > 15_000) {
+    seen.set(token, now)
+    db().prepare("UPDATE session SET last_seen = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token = ?").run(token)
+  }
   return { ...row, coord: row.coord === 1 }
 }
 

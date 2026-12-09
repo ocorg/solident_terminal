@@ -370,6 +370,7 @@ Dark mode for `/admin` only, swapping cream for `--navy-900` surfaces; the publi
 | 3. Caravan period | 16 Nov – 5 Dec 2026 | Feature freeze; post-caravan report page ready (action page + linked campaign) |
 | 4. Terminal migration | Dec 2026 – Jan 2027 | **Done early (26–27 Sep)**: Terminal rebuilt as `/espace` in the same app, Supabase data imported |
 | Extra (not planned) | — | Installable app (PWA) + phone notifications (28 Sep); design, accessibility and SEO pass (29 Sep) |
+| Extra: caravan day app | — | `apps/caravane` (8–9 Dec 2026): offline patient flow for the caravan day, see §11 |
 | 5. Later | 2027 | Custom domain (then R2 custom domain + Cloudflare DNS), newsletter, annual report pages |
 
 ## 10. Decisions and open questions
@@ -395,3 +396,20 @@ Dark mode for `/admin` only, swapping cream for `--navy-900` surfaces; the publi
 ### Open questions
 
 See `docs/HANDOVER.md` §4 (owner to-do and proposals waiting for a board decision).
+
+## 11. Caravan day app (`apps/caravane`, offline)
+
+A separate Next.js app for the caravan day itself, **independent of the website**. It uses no Neon, Vercel, R2, Pusher or Better Auth, and makes no request to the Internet. One laptop runs it next to a Wi-Fi router with no Internet; about 30 volunteers' phones open it in the browser over plain http. French only. Field guide for the team: `apps/caravane/GUIDE-JOUR-J.md`; technical log: `CLAUDE.md` → Caravane day app.
+
+| Topic | Choice |
+| --- | --- |
+| Runtime | Next 16 standalone + Node 22 `node:sqlite` (one file `data/caravane.db`, WAL, synchronous NORMAL). Portable folder with its own `node.exe` and a double-click launcher (firewall rule, no sleep) |
+| Access | Day PIN (team) and coordinator PIN (settings, export, wipe, paper kit), scrypt, global lock after 8 wrong tries per minute. Setup and Accueil only on the laptop itself |
+| Patient flow | Inscription (number, duplicate check by CIN or close name) → Zone A (readings, complaint, specialists to see) → specialty rooms one queue at a time (shortest queue first, "always last" rooms last) → Sortie (route finished? on the eligibility list? → basket voucher) |
+| Eligibility list | Typed the day before from several phones or imported from CSV; one basket per list line and per patient; basket-only visitors allowed |
+| Live updates | Polling every 3 s with a change counter (empty 204 when nothing changed); no WebSockets |
+| Offline phones | Drafts in localStorage, retry-safe writes with client keys; connection banner |
+| Coordination | Queues, bottlenecks, long waits, absents, patient lookup, basket undo |
+| Closing | Anonymous totals (CSV + printable page, no name / CIN / note), then wipe; automatic wipe 48 h after the day |
+| Plan B | Printable A4 paper kit generated from the settings (`/imprimer`) |
+| Tested | 96 end-to-end checks + load test (1000 patients, 30 phones): `apps/caravane/tests` |

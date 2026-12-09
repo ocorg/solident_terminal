@@ -1,6 +1,6 @@
 import 'server-only'
 import { all, db, get } from './db'
-import { normalizeCin, searchScore } from './names'
+import { makeSearcher, normalizeCin } from './names'
 import { currentDestination } from './routing'
 
 export type PatientRow = {
@@ -38,8 +38,9 @@ export function searchPatients(q: string, limit = 8): (PatientRow & { score: num
     if (byCin.length) return byCin.map((p) => ({ ...p, score: 1 }))
   }
   // A few thousand rows at most: scoring in memory is instant.
-  return all<PatientRow>('SELECT * FROM patient')
-    .map((p) => ({ ...p, score: searchScore(s, p.full_name) }))
+  const score = makeSearcher(s)
+  return all<PatientRow & { name_norm: string; name_key: string }>('SELECT * FROM patient')
+    .map((p) => ({ ...p, score: score(p.name_norm, p.name_key) }))
     .filter((p) => p.score >= 0.55)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)

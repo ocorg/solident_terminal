@@ -14,7 +14,8 @@
     "db:inventory-demo": "pnpm --filter @solident/db db:inventory-demo",
     "dev:caravane": "pnpm --filter ./apps/caravane dev",
     "build:caravane": "pnpm --filter ./apps/caravane build",
-    "bundle:caravane": "pnpm --filter ./apps/caravane bundle"
+    "bundle:caravane": "pnpm --filter ./apps/caravane bundle",
+    "test:caravane": "pnpm bundle:caravane && node apps/caravane/tests/run-all.mjs"
   },
   "pnpm": {
     "overrides": {

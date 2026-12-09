@@ -35,6 +35,7 @@ fs.mkdirSync(path.join(out, 'node'), { recursive: true })
 fs.copyFileSync(process.execPath, path.join(out, 'node', 'node.exe'))
 
 for (const f of ['start-caravane.bat', 'LISEZ-MOI.txt']) fs.copyFileSync(path.join(appDir, 'launcher', f), path.join(out, f))
+fs.copyFileSync(path.join(appDir, 'GUIDE-JOUR-J.md'), path.join(out, 'GUIDE-JOUR-J.md'))
 // Windows PowerShell 5.1 reads scripts as ANSI unless they start with a UTF-8 BOM.
 const ps = fs.readFileSync(path.join(appDir, 'launcher', 'lancer.ps1'), 'utf8').replace(/^﻿/, '')
 fs.writeFileSync(path.join(out, 'lancer.ps1'), '﻿' + ps.replace(/\r?\n/g, '\r\n'))

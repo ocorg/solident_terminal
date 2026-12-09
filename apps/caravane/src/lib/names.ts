@@ -60,34 +60,53 @@ function levenshtein(a: string, b: string): number {
 
 const ratio = (a: string, b: string) => (a.length + b.length === 0 ? 1 : 1 - levenshtein(a, b) / Math.max(a.length, b.length))
 
-/** 0..1: how likely two names are the same person (skeleton weighs more than spelling). */
-export function nameScore(a: string, b: string): number {
-  const ka = nameKey(a)
-  const kb = nameKey(b)
-  if (ka && ka === kb) return 1
-  return Math.max(0.6 * ratio(ka, kb) + 0.4 * ratio(normalizeName(a), normalizeName(b)), 0)
+/**
+ * Prepares one name for many comparisons (a list of 1500 people): the other side uses the
+ * skeleton and normalised form stored in the database, so nothing is recomputed per row.
+ * Score 0..1 = how likely the two names are the same person (skeleton weighs more than spelling).
+ * Rows that cannot reach `min` (length difference alone rules them out) are skipped cheaply.
+ */
+export function makeMatcher(name: string) {
+  const ka = nameKey(name)
+  const na = normalizeName(name)
+  const bound = (x: string, y: string) => (Math.max(x.length, y.length) === 0 ? 1 : Math.min(x.length, y.length) / Math.max(x.length, y.length))
+  return (kb: string, nb: string, min = 0): number => {
+    if (ka && ka === kb) return 1
+    if (min > 0 && 0.6 * bound(ka, kb) + 0.4 * bound(na, nb) < min) return 0
+    return Math.max(0.6 * ratio(ka, kb) + 0.4 * ratio(na, nb), 0)
+  }
 }
 
+export const nameScore = (a: string, b: string) => makeMatcher(a)(nameKey(b), normalizeName(b))
+
 /**
- * 0..1 for the search box: someone types part of a name ("idrissi", "fatima idrisi").
- * Every typed word must match one word of the name (same skeleton, or close spelling).
+ * For the search box: someone types part of a name ("idrissi", "fatima idrisi"). Every typed
+ * word must match one word of the name (same skeleton, or close spelling). Rows: stored forms.
  */
-export function searchScore(query: string, fullName: string): number {
-  const words = (x: string) => normalizeName(x).split(' ').filter((t) => t && !PARTICLES.has(t))
-  const q = words(query)
-  const n = words(fullName)
-  if (!q.length || !n.length) return 0
-  let sum = 0
-  for (const w of q) {
-    const kw = skeletonToken(w)
-    let best = 0
-    for (const t of n) best = Math.max(best, kw === skeletonToken(t) ? 1 : t.startsWith(w) && w.length >= 3 ? 0.95 : ratio(w, t))
-    if (best < 0.7) return Math.min(nameScore(query, fullName), 0.5)
-    sum += best
+export function makeSearcher(query: string) {
+  const q = normalizeName(query)
+    .split(' ')
+    .filter((t) => t && !PARTICLES.has(t))
+  const qs = q.map(skeletonToken)
+  const whole = makeMatcher(query)
+  return (rowNorm: string, rowKey: string): number => {
+    const n = rowNorm.split(' ').filter((t) => t && !PARTICLES.has(t))
+    if (!q.length || !n.length) return 0
+    const keys = new Set(rowKey.split(' '))
+    let sum = 0
+    for (let i = 0; i < q.length; i++) {
+      const w = q[i]!
+      let best = keys.has(qs[i]!) ? 1 : 0
+      for (const t of n) if (best < 1) best = Math.max(best, t.startsWith(w) && w.length >= 3 ? 0.95 : ratio(w, t))
+      if (best < 0.7) return Math.min(whole(rowKey, rowNorm, 0.55), 0.5)
+      sum += best
+    }
+    // Slightly prefer names with fewer extra words ("ali" ranks "Ali Tazi" before "Ali Ben Omar Tazi").
+    return Math.max(sum / q.length - 0.01 * Math.max(n.length - q.length, 0), whole(rowKey, rowNorm))
   }
-  // Slightly prefer names with fewer extra words ("ali" ranks "Ali Tazi" before "Ali Ben Omar Tazi").
-  return Math.max(sum / q.length - 0.01 * Math.max(n.length - q.length, 0), nameScore(query, fullName))
 }
+
+export const searchScore = (query: string, fullName: string) => makeSearcher(query)(normalizeName(fullName), nameKey(fullName))
 
 /** CIN: uppercase, no spaces (e.g. "ab 123456" → "AB123456"). Empty → null. */
 export function normalizeCin(s: string | null | undefined): string | null {

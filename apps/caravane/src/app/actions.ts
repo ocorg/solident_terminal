@@ -12,6 +12,19 @@ const pin = (min: number) => z.string().trim().regex(/^\d+$/, 'Chiffres uniqueme
 const text = (max: number) => z.string().trim().max(max)
 
 // ───────── first setup (on the laptop only) ─────────
+/** Demo caravan with fake patients (to try every screen). Laptop only, before any real setup. */
+export async function setupDemo() {
+  return run(async () => {
+    if (!(await isLaptop())) return fail('La démonstration se lance sur l’ordinateur de la caravane.')
+    if (getCaravan()) return fail('Une caravane est déjà configurée.')
+    const { seedDemo } = await import('@/lib/demo')
+    // Size can be raised for load tests (CARAVANE_DEMO_PATIENTS / CARAVANE_DEMO_LIST); default 300 / 400.
+    seedDemo({ patients: Number(process.env.CARAVANE_DEMO_PATIENTS) || 300, list: Number(process.env.CARAVANE_DEMO_LIST) || 400 })
+    revalidatePath('/', 'layout')
+    return ok(true)
+  }, 'La démonstration n’a pas pu être créée.')
+}
+
 const setupSchema = z
   .object({
     name: text(120).min(2),

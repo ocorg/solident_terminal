@@ -1,6 +1,9 @@
 CARAVANE SOLIDENT - dossier portable
 ====================================
 
+Le guide complet (veille, installation, cloture, pannes) : GUIDE-JOUR-J.md
+Un essai sans risque : bouton "Lancer la demonstration" sur l'ecran d'accueil.
+
 Demarrer
   1. Branchez le chargeur de l'ordinateur et allumez le routeur Wi-Fi de la caravane.
   2. Connectez l'ordinateur au Wi-Fi (ou au cable) du routeur.
